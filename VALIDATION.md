@@ -11,14 +11,27 @@
 
 ## Mainnet validation
 
-`npm run test:mainnet` was attempted and exited with:
+Real Helius mainnet validation passed on 2026-11-21 using the configured local credentials. No secret values are included in this report.
 
-> BLOCKED: HELIUS_API_KEY is missing. No mainnet results have been generated.
+| Input | Completed (UTC) | Holders | Total counted | Decimals | Slots | Estimated credits |
+| --- | --- | ---: | --- | ---: | --- | ---: |
+| Okay Bears | 2026-11-21T06:45:16.339Z | 3780 | 9858 | 0 | 472043000–472043152 | 112 |
+| SLERF (user-supplied mint) | 2026-11-21T06:45:23.981Z | 2110 | 999988685.328557998 | 9 | 472043154–472043188 | 7 |
 
-Neither requested project has a verified mainnet holder count in this repository. No holder data, project records, sample snapshots, or fabricated export results were seeded. Configure the ignored `.env.local` and rerun the command for actual observations.
+Okay Bears collection: `3saAedkM9o5g1u5DCqsuMZuC4GRqPB4TuMkvSsSVvGQ3`. Trait coverage was 9,858 of 9,858 counted NFTs, across 13 RPC attempts.
 
-## Supabase and deployment checks still required
+SLERF input mint: `9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ`. The run used 7 RPC attempts. The project label comes from the requested input; this check does not independently authenticate a token brand.
 
-No Supabase credentials were available. The SQL migrations were not applied to a live database. Database permissions, distributed rate-limit execution, persistence, storage exports, the authenticated dashboard, eligibility lookups against actual snapshots, and provider-failure banners need end-to-end verification after configuration. Project pages containing real data and mobile layouts have not been visually verified.
+These are live observations over slot ranges, not atomic historical proofs. Counts reflect configured exclusions at run time. Client-specific pool exclusions still require review. Machine-readable reports remain in ignored `work/`; no holder rows were seeded in Supabase.
 
-The private GitHub repository https://github.com/Asmit12357/holderhost has been created and the six ordered implementation commits pushed to `main`. No Vercel deployment was performed. Setup and deployment instructions are in README.md.
+## Supabase configuration check
+
+The configured server secret authenticates successfully. However, actual REST column queries return `PGRST205` for all six application tables, the bucket list is empty, and `take_rate_limit` returns `PGRST202`. Both schema migrations still need to be applied. An initial HEAD-only diagnostic reported success because it checked a missing response error without checking HTTP status; follow-up GET queries established the schema is absent.
+
+The configured admin password is shorter than the required 16 characters and must be updated locally. No credential values were printed or committed.
+
+Database permissions, distributed rate-limit execution, persistence, storage exports, the authenticated dashboard, eligibility lookups against stored snapshots, and provider-failure banners still need end-to-end verification after migrations. Project pages containing real data and mobile layouts have not been visually verified.
+
+## Publication
+
+The private GitHub repository https://github.com/Asmit12357/holderhost contains the implementation on `main`. No Vercel deployment was performed. Setup and deployment instructions are in README.md.
