@@ -1,0 +1,83 @@
+import { PublicKey } from "@solana/web3.js";
+export const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+export const BURN = ["11111111111111111111111111111111", "1nc1nerator11111111111111111111111111111111111"];
+export function address(value: string) { try { return new PublicKey(value.trim()).toBase58(); } catch { throw new Error("Enter a valid public Solana address."); } }
+export function decimal(raw: bigint, decimals: number) { const s=raw.toString().padStart(decimals+1,"0");return decimals ? `${s.slice(0,-decimals)}.${s.slice(-decimals)}` : s; }
+export type Holder = { wallet: string; amount: string; pct: number; rank: number };
+export type Trait = { trait: string; value: string; count: number; frequency: number; rarity: number };
+export type Snapshot = { slot: number; endSlot: number; takenAt: string; holders: Holder[]; totalCounted: string; decimals: number; rarity: Trait[]; traitCoverage: number; nftCount: number; credits: number; requests: number };
+export type Options = { exclude?: string[]; pools?: string[]; client?: Rpc };
+export class Rpc {
+ credits=0; requests=0;
+ constructor(private transport: typeof fetch = fetch, private sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms))) {}
+ async call<T>(method: string, params: unknown): Promise<T> {
+  if(!["getSlot","getAccountInfo","getAssetsByGroup","getProgramAccountsV2","getProgramAccounts"].includes(method)) throw new Error("Read-only RPC method required.");
+  const key=process.env.HELIUS_API_KEY;if(!key)throw new Error("HELIUS_API_KEY is not configured.");
+  for(let attempt=0;attempt<5;attempt++){
+   const cost=method==="getAssetsByGroup"||method==="getProgramAccounts"?10:1;
+   const budget=Number(process.env.MAX_SNAPSHOT_CREDITS||2000);
+   if(!Number.isFinite(budget)||budget<1||this.credits+cost>budget)throw new Error("Snapshot credit budget exceeded; no partial snapshot was published.");
+   this.credits+=cost;this.requests++;
+   let response: Response;
+   try { response=await this.transport(`https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(key)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:this.requests,method,params}),signal:AbortSignal.timeout(25000)}); }
+   catch { throw new Error("Helius is unavailable or timed out. Please retry later."); }
+   if(response.status===429 || response.status>=500){
+    if(attempt===4)throw new Error("Helius is rate limited or unavailable. Please retry later.");
+    const retry=response.headers.get("retry-after");const seconds=Number(retry);const date=retry?Date.parse(retry):NaN;
+    const delay=retry?(Number.isFinite(seconds)?seconds*1000:date-Date.now()):0;
+    await this.sleep(Math.min(30000,Math.max(delay||0,500*2**attempt+Math.random()*250)));continue;
+   }
+   if(!response.ok)throw new Error(`Helius request failed (HTTP ${response.status}).`);
+   const body=await response.json();
+   if(body.error){if(body.error.code===429 && attempt<4){await this.sleep(500*2**attempt);continue;}throw new Error(`Helius RPC failed (code ${body.error.code}).`);}
+   if(body.result===undefined)throw new Error("Helius returned an incomplete response.");
+   return body.result as T;
+  }
+  throw new Error("Helius retry limit reached.");
+ }
+}
+function exclusions(o:Options){return new Set([...BURN,...(o.exclude||[]),...(o.pools||[]),...(process.env.POOL_WALLETS||"").split(",").filter(Boolean)].map(address));}
+export function aggregate(balances: Map<string,bigint>, decimals: number): {holders:Holder[];totalCounted:string} {
+ const rows=[...balances.entries()].filter(([,v])=>v>0n).sort((a,b)=>a[1]===b[1]?a[0].localeCompare(b[0]):a[1]>b[1]?-1:1);
+ const total=rows.reduce((sum,[,n])=>sum+n,0n);
+ return {totalCounted:decimal(total,decimals),holders:rows.map(([wallet,n],i)=>({wallet,amount:decimal(n,decimals),pct:total?Number(n*100000000n/total)/1000000:0,rank:i+1}))};
+}
+type Asset={id:string;burnt?:boolean;ownership:{owner:string};content?:{metadata?:{attributes?:{trait_type:string;value:unknown}[]}}};
+export async function snapshotNft(collection:string,o:Options={}):Promise<Snapshot>{
+ collection=address(collection);const rpc=o.client||new Rpc(),excluded=exclusions(o),balances=new Map<string,bigint>(),seen=new Set<string>();
+ const slot=await rpc.call<number>("getSlot",[{commitment:"finalized"}]);let traitCoverage=0,nftCount=0;const traits=new Map<string,{trait:string;value:string;count:number}>();
+ for(let page=1;;page++){
+  if(page>10000)throw new Error("Collection pagination limit exceeded.");
+  const result=await rpc.call<{items:Asset[];errors?:unknown[]}>("getAssetsByGroup",{groupKey:"collection",groupValue:collection,page,limit:1000});
+  if(!Array.isArray(result.items)||result.errors?.length)throw new Error("Helius returned incomplete collection data.");
+  if(result.items.length===0)break;let fresh=0;
+  for(const asset of result.items){
+   if(seen.has(asset.id))continue;seen.add(asset.id);fresh++;
+   if(asset.burnt)continue;const owner=address(asset.ownership.owner);if(excluded.has(owner))continue;
+   balances.set(owner,(balances.get(owner)||0n)+1n);nftCount++;
+   const attributes=asset.content?.metadata?.attributes;
+   if(attributes?.length){traitCoverage++;const unique=new Set<string>();for(const a of attributes){if(typeof a.trait_type!=="string"||!["string","number","boolean"].includes(typeof a.value))continue;const value=String(a.value),key=JSON.stringify([a.trait_type,value]);if(unique.has(key))continue;unique.add(key);const old=traits.get(key);traits.set(key,{trait:a.trait_type,value,count:(old?.count||0)+1});}}
+  }
+  if(!fresh)throw new Error("Helius repeated a collection page; snapshot stopped.");
+ }
+ const rarity=[...traits.values()].map(t=>({...t,frequency:traitCoverage?t.count/traitCoverage*100:0,rarity:traitCoverage/t.count})).sort((a,b)=>b.rarity-a.rarity);
+ return {slot,endSlot:await rpc.call<number>("getSlot",[{commitment:"finalized"}]),takenAt:new Date().toISOString(),...aggregate(balances,0),decimals:0,rarity,traitCoverage,nftCount,credits:rpc.credits,requests:rpc.requests};
+}
+type Account={pubkey:string;account:{data:{parsed?:{type:string;info:{mint:string;owner:string;tokenAmount:{amount:string;decimals:number}}}}}};
+export async function snapshotToken(mint:string,o:Options={}):Promise<Snapshot>{
+ mint=address(mint);const rpc=o.client||new Rpc(),excluded=exclusions(o),balances=new Map<string,bigint>(),seen=new Set<string>(),cursors=new Set<string>();
+ const info=await rpc.call<{context:{slot:number};value:null|{owner:string;data:{parsed?:{type:string;info:{decimals:number}}}}}>("getAccountInfo",[mint,{encoding:"jsonParsed",commitment:"finalized"}]);
+ if(!info.value||![TOKEN,TOKEN_2022].includes(info.value.owner)||info.value.data.parsed?.type!=="mint")throw new Error("Address is not an SPL Token or Token-2022 mint.");
+ const decimals=info.value.data.parsed.info.decimals;if(!Number.isInteger(decimals)||decimals<0||decimals>255)throw new Error("Invalid mint decimals.");
+ let paginationKey:string|null=null;
+ do {
+  const result:{accounts:Account[];paginationKey:string|null}=await rpc.call("getProgramAccountsV2",[info.value.owner,{encoding:"jsonParsed",commitment:"finalized",minContextSlot:info.context.slot,filters:[{memcmp:{offset:0,bytes:mint}},...(info.value.owner===TOKEN?[{dataSize:165}]:[])],limit:1000,...(paginationKey?{paginationKey}:{})}]);
+  if(!Array.isArray(result.accounts))throw new Error("Helius returned invalid token accounts.");
+  for(const a of result.accounts){if(seen.has(a.pubkey))continue;seen.add(a.pubkey);const parsed=a.account.data.parsed;if(parsed?.type!=="account")throw new Error("Unparsed token account; refusing an incomplete snapshot.");const row=parsed.info;if(row.mint!==mint||row.tokenAmount.decimals!==decimals)throw new Error("Token account does not match mint.");const owner=address(row.owner),amount=BigInt(row.tokenAmount.amount);if(amount>0n&&!excluded.has(owner))balances.set(owner,(balances.get(owner)||0n)+amount);}
+  paginationKey=result.paginationKey;
+  if(paginationKey){if(cursors.has(paginationKey))throw new Error("Helius repeated a pagination cursor.");cursors.add(paginationKey);}
+ }while(paginationKey);
+ return {slot:info.context.slot,endSlot:await rpc.call<number>("getSlot",[{commitment:"finalized"}]),takenAt:new Date().toISOString(),...aggregate(balances,decimals),decimals,rarity:[],traitCoverage:0,nftCount:0,credits:rpc.credits,requests:rpc.requests};
+}
+export function csv(snapshot:Snapshot){return "wallet,amount,pct,rank\r\n"+snapshot.holders.map(h=>[h.wallet,h.amount,h.pct,h.rank].join(",")).join("\r\n");}
