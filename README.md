@@ -42,14 +42,14 @@ Maintenance: periodically delete expired `rate_limits` rows, investigate old run
 
 ## Vercel deployment
 
-1. Push this repository to your Git provider and import it into Vercel using the Next.js preset. The repository root is the project root.
+1. Import `Asmit12357/holderhost` from GitHub into Vercel using the Next.js preset. The repository root is the project root.
 2. Set the same environment variables in Vercel for Production (and separately for Preview if needed). Never expose the service-role key with a `NEXT_PUBLIC_` prefix.
 3. Apply both Supabase migrations before deployment. Use separate databases/keys for preview and production where possible.
 4. Choose a Vercel plan/runtime supporting the route's `maxDuration = 300`; configure region near Supabase. Run `npm run build` locally before deploying.
 5. Test login, create/preview, a complete snapshot, both exports, invalid/eligible/ineligible address lookups, and a failed refresh preserving the previous snapshot. Verify logged-out exports are denied.
 6. Set the client domain if required, verify HTTPS, and agree a manual refresh cadence. Setup fees and monthly hosting are invoiced externally.
 
-This repository is prepared for Vercel; creating it does not deploy or create a remote GitHub repository.
+GitHub repository: https://github.com/Asmit12357/holderhost (private). The implementation is pushed to `main`. Vercel deployment has not been performed.
 
 ## Validation
 
