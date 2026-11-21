@@ -10,7 +10,7 @@ Public addresses only. No wallet connection, seed phrase/private-key inputs, sig
 
 1. Install Node.js 22+ and run `npm ci` in this directory.
 2. Copy `.env.example` to `.env.local`. Fill in `HELIUS_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and a unique `ADMIN_PASSWORD` of at least 16 characters. Never commit `.env.local` or paste secrets into chat. Rotating the admin password invalidates sessions.
-3. Create a Supabase project. In its SQL editor run `supabase/migrations/001_initial.sql`, then `002_usage_limits.sql`. With Supabase CLI, link the project and run `supabase db push` instead.
+3. Create a Supabase project. In its SQL editor run `supabase/migrations/001_initial.sql`, then `002_usage_limits.sql`, then `003_service_role_grants.sql`. With Supabase CLI, link the project and run `supabase db push` instead.
 4. The migrations create the private `snapshots` storage bucket, tables, indexes, and service-role-only limit functions. RLS is enabled with no anonymous policies. Do not make the bucket public or add broad anonymous policies.
 5. Run `npm run dev`, open `http://localhost:3000/admin`, and sign in. Create a project from a collection address or SPL mint, preview holders, then run the first snapshot.
 6. Visit `/p/your-slug`. Download CSV/JSON through the authenticated admin dashboard.
@@ -44,7 +44,7 @@ Maintenance: periodically delete expired `rate_limits` rows, investigate old run
 
 1. Import `Asmit12357/holderhost` from GitHub into Vercel using the Next.js preset. The repository root is the project root.
 2. Set the same environment variables in Vercel for Production (and separately for Preview if needed). Never expose the service-role key with a `NEXT_PUBLIC_` prefix.
-3. Apply both Supabase migrations before deployment. Use separate databases/keys for preview and production where possible.
+3. Apply all three Supabase migrations before deployment. Use separate databases/keys for preview and production where possible.
 4. Choose a Vercel plan/runtime supporting the route's `maxDuration = 300`; configure region near Supabase. Run `npm run build` locally before deploying.
 5. Test login, create/preview, a complete snapshot, both exports, invalid/eligible/ineligible address lookups, and a failed refresh preserving the previous snapshot. Verify logged-out exports are denied.
 6. Set the client domain if required, verify HTTPS, and agree a manual refresh cadence. Setup fees and monthly hosting are invoiced externally.
@@ -64,6 +64,8 @@ npm run test:mainnet
 Unit tests use explicitly synthetic transport fixtures to exercise retry, pagination, exact arithmetic, exclusions, and the read-only RPC allowlist. They are not mainnet evidence and do not populate the app.
 
 `test:mainnet` loads `.env.local`, reads the actual requested Okay Bears collection `3saAedkM9o5g1u5DCqsuMZuC4GRqPB4TuMkvSsSVvGQ3` and SLERF mint `9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ`, and writes timestamped observations under ignored `work/`. It consumes Helius credits. Missing credentials cause an explicit failure; no fabricated result files are written. Zero counted holders cause validation to fail for investigation. Use the admin flow to separately verify persistence, storage downloads, and public lookups against these snapshots.
+
+To run the real end-to-end test, apply all three migrations, start the app with `npm run dev -- --hostname 127.0.0.1 --port 3010`, then run `npm run test:integration` in a second terminal. This creates or reuses two clearly labeled validation projects (`okay-bears-mainnet-check` and `slerf-mainnet-check`) and saves real mainnet snapshots in Supabase. It consumes provider credits and leaves those validation records available for review. It verifies login, the dashboard, snapshot locking, persistence, both exports, logged-out denial, eligibility cases, public pages, and usage accounting. Reports are saved under ignored `work/`. Existing slugs with mismatched mint/collection settings are rejected.
 
 See `VALIDATION.md` for checks actually performed in this workspace.
 

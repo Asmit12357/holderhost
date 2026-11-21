@@ -24,13 +24,37 @@ SLERF input mint: `9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ`. The run used 7
 
 These are live observations over slot ranges, not atomic historical proofs. Counts reflect configured exclusions at run time. Client-specific pool exclusions still require review. Machine-readable reports remain in ignored `work/`; no holder rows were seeded in Supabase.
 
-## Supabase configuration check
+## Supabase and end-to-end verification
 
-The configured server secret authenticates successfully. However, actual REST column queries return `PGRST205` for all six application tables, the bucket list is empty, and `take_rate_limit` returns `PGRST202`. Both schema migrations still need to be applied. An initial HEAD-only diagnostic reported success because it checked a missing response error without checking HTTP status; follow-up GET queries established the schema is absent.
+Both initial migrations were applied. Real queries then exposed PostgreSQL `42501` permission errors: the server role bypasses RLS but did not have table grants on this new Supabase project. The owner applied the explicit grant now captured in `003_service_role_grants.sql`. All six tables subsequently returned successful responses. The `snapshots` storage bucket is private.
 
-The updated admin password meets the required 16-character minimum. A local login attempt reaches the database-backed rate limiter and is blocked by the missing migrations; no session is issued. A localhost/127.0.0.1 origin-check mismatch found during this check was fixed, with regression tests for valid hosts, cross-site origins, mismatched ports, and missing headers. No credential values were printed or committed.
+The updated admin password meets the length requirement. Real local login returned HTTP 200 with a session cookie, and the authenticated dashboard rendered correctly. No passwords, API keys, or cookie values were logged or committed.
 
-Database permissions, distributed rate-limit execution, persistence, storage exports, the authenticated dashboard, eligibility lookups against stored snapshots, and provider-failure banners still need end-to-end verification after migrations. Project pages containing real data and mobile layouts have not been visually verified.
+Two clearly labeled validation projects were created in the configured database. These records and their real mainnet snapshots are retained for review:
+
+| Project path | Snapshot time (UTC) | Stored holders | Counted balance | Estimated credits |
+| --- | --- | ---: | --- | ---: |
+| `/p/okay-bears-mainnet-check` | 2026-11-21T14:37:37.693+00:00 | 3778 | 9858 | 112 |
+| `/p/slerf-mainnet-check` | 2026-11-21T14:39:16.755+00:00 | 2108 | 999988685.328557998 | 7 |
+
+For both projects the following checks passed against the running local app and configured Supabase project:
+
+- Snapshot lock acquisition succeeds once, rejects concurrent acquisition, and releases correctly.
+- Snapshot status is complete and persisted holder-row count matches the export.
+- Authenticated CSV and JSON downloads return 200; JSON counts/totals and CSV row counts match storage.
+- Logged-out export requests return 403.
+- A stored positive-balance wallet is eligible with the correct exact amount; the excluded incinerator address is not eligible; invalid address input returns 400.
+- Public project pages return 200 with project names, top-holder content, and the read-only notice.
+- Snapshot-run status, estimated credits, and request counts match the exported results.
+- Logout returns success.
+
+The free token preview returned 2,108 holders and 7 estimated credits, and the stored snapshot count remained unchanged.
+
+A separate concurrent database rate-limit test allowed exactly two requests and blocked the third for a limit of two. Supabase returned 206 for counted HEAD queries; the integration assertion now accepts both successful 200 and 206 responses.
+
+The reproducible integration command is `npm run test:integration` with the local app running on port 3010. It uses real mainnet data and intentionally retains the two labeled projects and snapshots. Machine-readable reports remain under ignored `work/`.
+
+Remaining verification limits: project pages containing real data and mobile layouts were not visually inspected because the browser connection timed out. A provider-outage banner and recovery sequence have not been exercised end to end; retry/refusal behavior is covered by unit tests. No claim is made that the user-supplied SLERF label independently authenticates the mint's brand, or that pool lists have been reviewed for production clients.
 
 ## Publication
 

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "test:mainnet": "tsx scripts/mainnet.ts"
+    "test:mainnet": "tsx scripts/mainnet.ts",
+    "test:integration": "node scripts/integration.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^3.2.1",
