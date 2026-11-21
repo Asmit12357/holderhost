@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# holderhost
 
-## Getting Started
+Hosted, read-only Solana holder tools built with Next.js App Router, TypeScript, Tailwind, Supabase, and Helius. Each client gets `/p/[slug]`: branded eligibility checking, holder breakdown, and NFT trait-frequency rarity. Service model: setup fee plus monthly hosting; invoicing and pricing are handled outside this app.
 
-First, run the development server:
+## Safety contract
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Public addresses only. No wallet connection, seed phrase/private-key inputs, signing, claim buttons, transaction submission, or airdrop sending. A read-only notice appears in the root layout on every page, including errors. RPC methods are allowlisted. The public checker reads only completed Supabase snapshots; it never calls Helius. Service-role and Helius credentials remain server-side.
+
+## Local setup
+
+1. Install Node.js 22+ and run `npm ci` in this directory.
+2. Copy `.env.example` to `.env.local`. Fill in `HELIUS_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and a unique `ADMIN_PASSWORD` of at least 16 characters. Never commit `.env.local` or paste secrets into chat. Rotating the admin password invalidates sessions.
+3. Create a Supabase project. In its SQL editor run `supabase/migrations/001_initial.sql`, then `002_usage_limits.sql`. With Supabase CLI, link the project and run `supabase db push` instead.
+4. The migrations create the private `snapshots` storage bucket, tables, indexes, and service-role-only limit functions. RLS is enabled with no anonymous policies. Do not make the bucket public or add broad anonymous policies.
+5. Run `npm run dev`, open `http://localhost:3000/admin`, and sign in. Create a project from a collection address or SPL mint, preview holders, then run the first snapshot.
+6. Visit `/p/your-slug`. Download CSV/JSON through the authenticated admin dashboard.
+
+`POOL_WALLETS` is a comma-separated global pool-owner exclusion list. The project exclusion field accepts additional pool, treasury, burn, or other public wallet addresses. Use token-account **owner** addresses, not token-account addresses. The system and incinerator addresses are excluded automatically. Pool owners cannot be reliably inferred from a public key; verify and maintain the explicit list per client. Off-curve owners are not blanket-excluded because legitimate smart wallets can also be PDAs.
+
+## How snapshots work
+
+- NFTs: paginated Helius DAS `getAssetsByGroup` includes compressed NFTs; burned assets and configured owners are excluded. Asset IDs are deduplicated; counted ownership aggregates into wallets.
+- Tokens: verify the mint owner and decimals, then use `getProgramAccountsV2` with a mint memcmp filter. Both Token and Token-2022 are supported. Only the legacy program uses the 165-byte data-size filter, allowing Token-2022 extensions. Pagination follows the cursor even for short/empty filtered pages. A repeated cursor fails the run. V2 access is required; errors never trigger a potentially huge unpaginated fallback.
+- Balances use BigInt, with decimal strings in storage and exports. Percentages use counted supply after exclusions and are truncated to six decimal places. Token-2022 withheld fees, confidential balances, interest/scaled UI extensions, staking and custodial beneficial ownership are not inferred; the app reports public base token-account balances.
+- Start/end slots describe an observation window, not an atomic point-in-time ledger view. DAS indexing and ownership changes while paginating can affect results. This is not a historical proof.
+- Exports and holder rows are written before the snapshot is marked complete. Incomplete/failed snapshots stay invisible. Failed storage attempts are cleaned up on a best-effort basis; the previous completed snapshot remains public.
+- Eligibility is precisely a positive counted balance in the latest completed snapshot. Custom explanatory text does not define programmable rules.
+- Public pages refresh from Supabase every minute. “Latest holder count” is the most recently published count, not a real-time on-chain count. Refresh snapshots in admin on the cadence agreed with the client. No automatic refresh schedule is installed.
+- Trait frequency uses DAS attributes, with a bounded metadata fallback through HTTPS `arweave.net` or `ipfs.io` only (including `ipfs://` normalization). Redirects, arbitrary hosts, oversized responses, and unavailable metadata are skipped. Coverage is shown. Rarity is inverse trait frequency across counted NFTs with available attributes; no metadata, market value, or missing traits are fabricated. JSON includes all trait frequencies; the page displays the 100 least frequent.
+
+## Usage, limits, and failures
+
+Every RPC attempt, including retries, increments estimated provider credits: DAS 10, V2/standard RPC 1. These are conservative estimates, not an invoice; check current Helius pricing. Metadata gateway requests are not Helius credits. `MAX_SNAPSHOT_CREDITS` defaults to 2000. HTTP 429/5xx and RPC 429 retry with bounded exponential backoff. Raw provider errors and API URLs are never exposed.
+
+Shared Postgres rate limits cover admin requests (30/min per client, 20/min globally after login), login (30/min globally), previews (3/5 minutes globally), snapshots (1/min per project), and the checker (60/min per client, 3000/min globally). They fail closed if Supabase is unavailable. Vercel's `x-vercel-forwarded-for` supplies the client key, which is hashed before storage; local development shares one key. Add Vercel firewall rules for volumetric traffic. A project lease prevents simultaneous snapshots and expires after 15 minutes after interruption.
+
+`snapshot_runs` records previews, successes, failures, requests and estimated credits, updating usage before each RPC call. `snapshots` contains the published run's totals. A Helius failure sets a public status banner while preserving the last good result. If the hosting process is killed, a run can remain `running`; inspect old runs and leases, mark interrupted runs failed, and retry. Do not interpret `running` as a completed snapshot.
+
+The synchronous endpoint has a 300-second Vercel maximum and a 210-second collection budget checked before RPC calls. Large collections/metadata scans can exceed this; they fail without publishing partial data. For workloads exceeding the deployment duration or memory limits, move the same engine to a durable background worker before onboarding those clients. Do not simply increase a plan beyond its supported limits.
+
+Maintenance: periodically delete expired `rate_limits` rows, investigate old running jobs, and remove abandoned building/failed snapshot rows and orphaned private export objects. Keep completed snapshots according to the client retention policy. No retention job is scheduled automatically.
+
+## Vercel deployment
+
+1. Push this repository to your Git provider and import it into Vercel using the Next.js preset. The repository root is the project root.
+2. Set the same environment variables in Vercel for Production (and separately for Preview if needed). Never expose the service-role key with a `NEXT_PUBLIC_` prefix.
+3. Apply both Supabase migrations before deployment. Use separate databases/keys for preview and production where possible.
+4. Choose a Vercel plan/runtime supporting the route's `maxDuration = 300`; configure region near Supabase. Run `npm run build` locally before deploying.
+5. Test login, create/preview, a complete snapshot, both exports, invalid/eligible/ineligible address lookups, and a failed refresh preserving the previous snapshot. Verify logged-out exports are denied.
+6. Set the client domain if required, verify HTTPS, and agree a manual refresh cadence. Setup fees and monthly hosting are invoiced externally.
+
+This repository is prepared for Vercel; creating it does not deploy or create a remote GitHub repository.
+
+## Validation
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:mainnet
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Unit tests use explicitly synthetic transport fixtures to exercise retry, pagination, exact arithmetic, exclusions, and the read-only RPC allowlist. They are not mainnet evidence and do not populate the app.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`test:mainnet` loads `.env.local`, reads the actual requested Okay Bears collection `3saAedkM9o5g1u5DCqsuMZuC4GRqPB4TuMkvSsSVvGQ3` and SLERF mint `9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ`, and writes timestamped observations under ignored `work/`. It consumes Helius credits. Missing credentials cause an explicit failure; no fabricated result files are written. Zero counted holders cause validation to fail for investigation. Use the admin flow to separately verify persistence, storage downloads, and public lookups against these snapshots.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+See `VALIDATION.md` for checks actually performed in this workspace.
 
-## Learn More
+## Per-client checklist
 
-To learn more about Next.js, take a look at the following resources:
+- Confirm Solana mainnet, project name, unique slug, logo HTTPS URL, collection/mint address, and NFT/token type.
+- Verify pool-owner, burn, treasury, staking, and custom exclusions with the client.
+- Agree the positive-balance eligibility wording, snapshot limitations, and refresh cadence.
+- Agree setup fee, monthly hosting, metadata coverage expectations, retention, and provider credit budget.
+- Preview the holder count; inspect actual mainnet results, decimals, and exclusions.
+- Run a snapshot, compare totals and spot-check owner balances, then download both formats.
+- Verify the public page on mobile and desktop, branding, read-only notice, timestamp, valid and invalid address cases, and trait coverage or concentration.
+- Verify authentication, blocked logged-out downloads, limits, and failed-refresh behavior.
+- Record deployment/domain, support contact, refresh owner, renewal date, and next manual refresh.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## References
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Helius getAssetsByGroup](https://www.helius.dev/docs/api-reference/das/getassetsbygroup)
+- [Helius getProgramAccountsV2](https://www.helius.dev/docs/api-reference/rpc/http/getprogramaccountsv2)
+- [Helius credit pricing](https://www.helius.dev/docs/billing/credits)

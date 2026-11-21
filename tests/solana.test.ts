@@ -1,0 +1,176 @@
+// Synthetic transport fixtures test behavior only; these are never presented as mainnet results.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  Rpc,
+  aggregate,
+  decimal,
+  address,
+  snapshotToken,
+  snapshotNft,
+  TOKEN,
+  TOKEN_2022,
+  BURN,
+} from "../src/lib/solana";
+const mint = "9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ",
+  collection = "3saAedkM9o5g1u5DCqsuMZuC4GRqPB4TuMkvSsSVvGQ3";
+process.env.HELIUS_API_KEY = "unit-test-only";
+function fixture(results: unknown[]) {
+  const requests: { method: string; params: unknown }[] = [];
+  const rpc = new Rpc(async (_url, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    assert.ok(results.length, "Unexpected additional RPC call");
+    return Response.json({ result: results.shift() });
+  });
+  return { rpc, requests };
+}
+test("exact decimals and aggregation above Number.MAX_SAFE_INTEGER", () => {
+  assert.equal(decimal(900719925474099312345n, 9), "900719925474.099312345");
+  const result = aggregate(
+    new Map([
+      [mint, 3n],
+      [collection, 1n],
+    ]),
+    2,
+  );
+  assert.equal(result.totalCounted, "0.04");
+  assert.equal(result.holders[0].pct, 75);
+  assert.equal(result.holders[0].rank, 1);
+  assert.deepEqual(aggregate(new Map(), 0), { holders: [], totalCounted: "0" });
+});
+test("address validation accepts public keys and rejects invalid input", () => {
+  assert.equal(address(mint), mint);
+  assert.throws(() => address("not a public key"));
+});
+for (const program of [TOKEN, TOKEN_2022])
+  test(`pagination and owner aggregation for ${program}`, async () => {
+    const account = (pubkey: string, owner: string, amount: string) => ({
+      pubkey,
+      account: {
+        data: {
+          parsed: {
+            type: "account",
+            info: { mint, owner, tokenAmount: { amount, decimals: 2 } },
+          },
+        },
+      },
+    });
+    const { rpc, requests } = fixture([
+      {
+        context: { slot: 100 },
+        value: {
+          owner: program,
+          data: { parsed: { type: "mint", info: { decimals: 2 } } },
+        },
+      },
+      {
+        accounts: [
+          account("a", collection, "125"),
+          account("burn", BURN[0], "900"),
+        ],
+        paginationKey: "next",
+      },
+      {
+        accounts: [
+          account("a", collection, "125"),
+          account("b", collection, "75"),
+          account("pool", mint, "700"),
+        ],
+        paginationKey: null,
+      },
+      110,
+    ]);
+    const result = await snapshotToken(mint, { client: rpc, pools: [mint] });
+    assert.equal(result.holders.length, 1);
+    assert.equal(result.holders[0].amount, "2.00");
+    assert.equal(result.credits, 4);
+    assert.equal(result.slot, 100);
+    assert.equal(result.endSlot, 110);
+    assert.equal(requests[2].method, "getProgramAccountsV2");
+    const params = requests[1].params as [string, { filters: unknown[] }];
+    assert.equal(params[1].filters.length, program === TOKEN ? 2 : 1);
+  });
+test("NFT pagination deduplicates assets and removes burns and exclusions", async () => {
+  const asset = (id: string, owner: string, burnt = false) => ({
+    id,
+    ownership: { owner },
+    burnt,
+    content: {
+      metadata: {
+        attributes: [{ trait_type: "Test trait", value: "fixture" }],
+      },
+    },
+  });
+  const a = asset("a", mint);
+  const { rpc } = fixture([
+    100,
+    {
+      items: [
+        a,
+        asset("burn", BURN[0]),
+        asset("excluded", collection),
+        asset("burnt", mint, true),
+      ],
+    },
+    { items: [a, asset("b", mint)] },
+    { items: [] },
+    110,
+  ]);
+  const result = await snapshotNft(collection, {
+    client: rpc,
+    exclude: [collection],
+  });
+  assert.equal(result.totalCounted, "2");
+  assert.equal(result.holders.length, 1);
+  assert.equal(result.rarity[0].frequency, 100);
+  assert.equal(result.traitCoverage, 2);
+});
+test("repeated cursors fail instead of publishing a partial token snapshot", async () => {
+  const { rpc } = fixture([
+    {
+      context: { slot: 100 },
+      value: {
+        owner: TOKEN,
+        data: { parsed: { type: "mint", info: { decimals: 0 } } },
+      },
+    },
+    { accounts: [], paginationKey: "same" },
+    { accounts: [], paginationKey: "same" },
+  ]);
+  await assert.rejects(snapshotToken(mint, { client: rpc }), /repeated/);
+});
+test("429 retries honor backoff and count attempted credits", async () => {
+  let calls = 0;
+  const waits: number[] = [];
+  const rpc = new Rpc(
+    async () =>
+      ++calls === 1
+        ? new Response("", { status: 429, headers: { "retry-after": "1" } })
+        : Response.json({ result: 100 }),
+    async (ms) => {
+      waits.push(ms);
+    },
+  );
+  assert.equal(await rpc.call("getSlot", []), 100);
+  assert.equal(rpc.credits, 2);
+  assert.ok(waits[0] >= 1000);
+});
+test("retry limit stops repeated outages", async () => {
+  const rpc = new Rpc(
+    async () => new Response("", { status: 503 }),
+    async () => {},
+  );
+  await assert.rejects(rpc.call("getSlot", []), /unavailable/);
+  assert.equal(rpc.requests, 5);
+});
+test("write methods are refused before making a network request", async () => {
+  const rpc = new Rpc(async () => {
+    throw new Error("Must not call network");
+  });
+  await assert.rejects(rpc.call("sendTransaction", []), /Read-only/);
+  await assert.rejects(rpc.call("requestAirdrop", []), /Read-only/);
+});
+test("malformed mint is rejected", async () => {
+  const { rpc } = fixture([{ context: { slot: 100 }, value: null }]);
+  await assert.rejects(snapshotToken(mint, { client: rpc }), /not an SPL/);
+});

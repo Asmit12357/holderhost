@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:mainnet": "tsx scripts/mainnet.ts"
   },
   "dependencies": {
     "@solana/web3.js": "^3.2.1",
