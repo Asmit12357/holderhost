@@ -1,0 +1,28 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { db,checked,type Project } from "./db";
+import { collect,persist } from "./snapshots";
+import { Rpc } from "./solana";
+import { limit } from "./limits";
+export async function runSnapshot(project:Project){
+ const client=db(),token=randomUUID();await limit(`snapshot:${project.id}`,1,60);
+ if(!checked(await client.rpc("acquire_snapshot_lock",{p_project:project.id,p_token:token})))throw new Error("A snapshot is already running. Interrupted runs unlock after 15 minutes.");
+ const rpc=new Rpc();let runId:string|undefined;
+ try{
+  const row=checked(await client.from("snapshot_runs").insert({project_id:project.id,kind:"snapshot"}).select("id").single());if(!row)throw new Error("Could not record snapshot run.");runId=row.id;
+  const result=await persist(project,rpc);
+  checked(await client.from("projects").update({last_error:null}).eq("id",project.id));
+  checked(await client.from("snapshot_runs").update({status:"complete",credits:rpc.credits,requests:rpc.requests,finished_at:new Date().toISOString()}).eq("id",runId));return result;
+ }catch(error){
+  const message=error instanceof Error?error.message:"Snapshot refresh failed.";
+  await client.from("projects").update({last_error:message}).eq("id",project.id);
+  if(runId)await client.from("snapshot_runs").update({status:"failed",error:message,credits:rpc.credits,requests:rpc.requests,finished_at:new Date().toISOString()}).eq("id",runId);
+  throw error;
+ }finally{await client.from("snapshot_locks").delete().eq("project_id",project.id).eq("token",token);}
+}
+export async function runPreview(project:Pick<Project,"type"|"address"|"exclude_list">){
+ await limit("preview:global",3,300);const client=db(),rpc=new Rpc();
+ const row=checked(await client.from("snapshot_runs").insert({kind:"preview"}).select("id").single());if(!row)throw new Error("Could not record preview.");
+ try{const result=await collect(project,rpc);checked(await client.from("snapshot_runs").update({status:"complete",credits:rpc.credits,requests:rpc.requests,finished_at:new Date().toISOString()}).eq("id",row.id));return result;}
+ catch(error){await client.from("snapshot_runs").update({status:"failed",credits:rpc.credits,requests:rpc.requests,error:error instanceof Error?error.message:"Preview failed.",finished_at:new Date().toISOString()}).eq("id",row.id);throw error;}
+}
