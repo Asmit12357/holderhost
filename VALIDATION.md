@@ -5,7 +5,7 @@
 - ESLint: passed with no warnings on the completed implementation.
 - TypeScript: passed.
 - Next.js production build: passed; home page is static, admin and project/API routes are dynamic.
-- Unit tests: 10 passed, 0 failed. Covers both token programs, owner aggregation, exact amounts, pagination, duplicate prevention, burn/pool/user exclusions, NFT traits, retries, and refusal of write RPC methods. Fixtures are synthetic and are not claimed as on-chain observations.
+- Unit tests: 13 passed, 0 failed. Covers both token programs, owner aggregation, exact amounts, pagination, duplicate prevention, burn/pool/user exclusions, NFT traits, retries, and refusal of write RPC methods. Fixtures are synthetic and are not claimed as on-chain observations.
 - Local HTTP checks: home 200 with read-only notice; admin 200 with password login; unauthenticated export 403.
 - Browser: homepage and admin login visually inspected. Read-only notice confirmed on the login page. An initial browser connection failure was resolved by retrying after the local server was ready.
 
@@ -28,7 +28,7 @@ These are live observations over slot ranges, not atomic historical proofs. Coun
 
 The configured server secret authenticates successfully. However, actual REST column queries return `PGRST205` for all six application tables, the bucket list is empty, and `take_rate_limit` returns `PGRST202`. Both schema migrations still need to be applied. An initial HEAD-only diagnostic reported success because it checked a missing response error without checking HTTP status; follow-up GET queries established the schema is absent.
 
-The configured admin password is shorter than the required 16 characters and must be updated locally. No credential values were printed or committed.
+The updated admin password meets the required 16-character minimum. A local login attempt reaches the database-backed rate limiter and is blocked by the missing migrations; no session is issued. A localhost/127.0.0.1 origin-check mismatch found during this check was fixed, with regression tests for valid hosts, cross-site origins, mismatched ports, and missing headers. No credential values were printed or committed.
 
 Database permissions, distributed rate-limit execution, persistence, storage exports, the authenticated dashboard, eligibility lookups against stored snapshots, and provider-failure banners still need end-to-end verification after migrations. Project pages containing real data and mobile layouts have not been visually verified.
 

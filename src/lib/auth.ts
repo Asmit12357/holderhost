@@ -32,7 +32,4 @@ export async function isAdmin() {
 export async function requireAdmin() {
   if (!(await isAdmin())) throw new Error("Admin authentication required.");
 }
-export function sameOrigin(req: Request) {
-  if (req.headers.get("origin") !== new URL(req.url).origin)
-    throw new Error("Same-origin request required.");
-}
+export { sameOrigin } from "./request-origin";
