@@ -221,3 +221,14 @@ test("RPC error codes cannot disclose arbitrary provider text", async () => {
     return true;
   });
 });
+
+test("malformed raw token balances fail instead of publishing incorrect totals", async () => {
+  for (const amount of [9007199254740992, "-1", "", "0x10", "18446744073709551616"]) {
+    const { rpc } = fixture([
+      { context: { slot: 100 }, value: { owner: TOKEN_2022, data: { parsed: { type: "mint", info: { decimals: 9 } } } } },
+      { accounts: [{ pubkey: "account", account: { data: { parsed: { type: "account", info: { mint, owner: collection, tokenAmount: { amount, decimals: 9 } } } } } }], paginationKey: null },
+      110,
+    ]);
+    await assert.rejects(snapshotToken(mint, { client: rpc }), /Invalid raw token amount/);
+  }
+});

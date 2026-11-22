@@ -418,8 +418,13 @@ export async function snapshotToken(
       const row = parsed.info;
       if (row.mint !== mint || row.tokenAmount.decimals !== decimals)
         throw new Error("Token account does not match mint.");
-      const owner = address(row.owner),
-        amount = BigInt(row.tokenAmount.amount);
+      const raw = row.tokenAmount.amount;
+      if (typeof raw !== "string" || !/^[0-9]{1,20}$/.test(raw))
+        throw new Error("Invalid raw token amount; refusing an incomplete snapshot.");
+      const amount = BigInt(raw);
+      if (amount > 18446744073709551615n)
+        throw new Error("Invalid raw token amount; refusing an incomplete snapshot.");
+      const owner = address(row.owner);
       if (amount > 0n && !excluded.has(owner))
         balances.set(owner, (balances.get(owner) || 0n) + amount);
     }
