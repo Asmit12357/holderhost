@@ -78,10 +78,13 @@ export async function persist(project: Project, rpc = new Rpc()) {
     );
     return { id, holderCount: result.holders.length, credits: result.credits };
   } catch (error) {
-    await client.from("snapshots").update({ status: "failed" }).eq("id", id);
-    await client.storage
-      .from("snapshots")
-      .remove([`${base}.csv`, `${base}.json`]);
+    // A lost publication response may hide a committed complete snapshot.
+    // Delete exports only after confirming this row was still unpublished.
+    const failed = await client.from("snapshots")
+      .update({ status: "failed" }).eq("id", id).eq("status", "building")
+      .select("id").maybeSingle();
+    if (!failed.error && failed.data)
+      await client.storage.from("snapshots").remove([`${base}.csv`, `${base}.json`]);
     throw error;
   }
 }
