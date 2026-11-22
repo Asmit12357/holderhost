@@ -49,7 +49,9 @@ Maintenance: periodically delete expired `rate_limits` rows, investigate old run
 5. Test login, create/preview, a complete snapshot, both exports, invalid/eligible/ineligible address lookups, and a failed refresh preserving the previous snapshot. Verify logged-out exports are denied.
 6. Set the client domain if required, verify HTTPS, and agree a manual refresh cadence. Setup fees and monthly hosting are invoiced externally.
 
-GitHub repository: https://github.com/Asmit12357/holderhost (private). The implementation is pushed to `main`. Vercel deployment has not been performed.
+GitHub repository: https://github.com/Asmit12357/holderhost (private). The implementation is pushed to `main`. Production is live at [holderhost.vercel.app](https://holderhost.vercel.app), with [admin](https://holderhost.vercel.app/admin). Vercel project `maximus20/holderhost` is connected to this repository. Production environment variables are configured; Preview variables require separate setup. `.vercelignore` excludes local secrets, scratch reports, dependencies, and build output from CLI uploads.
+
+Real mainnet validation pages: [Okay Bears](https://holderhost.vercel.app/p/okay-bears-mainnet-check) and [SLERF input mint](https://holderhost.vercel.app/p/slerf-mainnet-check). These are labeled validation projects, not official project services.
 
 ## Validation
 

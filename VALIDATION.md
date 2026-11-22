@@ -1,4 +1,4 @@
-# Validation record — 2026-11-21
+# Validation record — updated 2026-11-22
 
 ## Local implementation checks
 
@@ -54,8 +54,12 @@ A separate concurrent database rate-limit test allowed exactly two requests and 
 
 The reproducible integration command is `npm run test:integration` with the local app running on port 3010. It uses real mainnet data and intentionally retains the two labeled projects and snapshots. Machine-readable reports remain under ignored `work/`.
 
-Remaining verification limits: project pages containing real data and mobile layouts were not visually inspected because the browser connection timed out. A provider-outage banner and recovery sequence have not been exercised end to end; retry/refusal behavior is covered by unit tests. No claim is made that the user-supplied SLERF label independently authenticates the mint's brand, or that pool lists have been reviewed for production clients.
+A controlled provider-failure and recovery test passed: a local instance using an intentionally invalid Helius key received a real HTTP 401, displayed the failure banner, preserved the existing snapshot, and continued serving stored eligibility results. Restarting with the unchanged real credentials produced a new successful snapshot and cleared the banner (2026-11-21T14:46:21.817Z). This was a deliberate credential-failure test, not an actual Helius outage. No claim is made that the user-supplied SLERF label independently authenticates the mint's brand, or that pool lists have been reviewed for production clients.
 
 ## Publication
 
-The private GitHub repository https://github.com/Asmit12357/holderhost contains the implementation on `main`. No Vercel deployment was performed. Setup and deployment instructions are in README.md.
+The private GitHub repository https://github.com/Asmit12357/holderhost contains the implementation on `main`. Production deployment completed on 2026-11-22 at https://holderhost.vercel.app, in Vercel project `maximus20/holderhost`. The Vercel production build passed. Deployment ID: `dpl_Eg75ktTsuAiQ56yqyC631XiTuAPE`. Setup and deployment instructions are in README.md.
+
+Production HTTP smoke checks passed: homepage and both real-data project pages returned 200; admin login set HttpOnly and Secure cookies; stored positive-balance eligibility matched the exact exported amount; authenticated JSON export succeeded with matching holder counts; logged-out export returned 403; logout succeeded. These production checks reused the persisted mainnet snapshots and did not perform a new production snapshot run.
+
+The live token project was visually checked at a 390 by 844 mobile viewport. The page had no horizontal overflow (document width 375, viewport 390). Submitting an actual stored holder through the browser displayed an eligible result with exact balance `138305487.958610700`. The temporary viewport override was reset afterward. The local NFT page was also inspected on mobile; full cross-browser/device coverage has not been performed.
