@@ -66,7 +66,7 @@ export async function persist(project: Project, rpc = new Rpc()) {
           contentType: "application/json",
         }),
     );
-    checked(
+    const published = checked(
       await client
         .from("snapshots")
         .update({
@@ -74,8 +74,11 @@ export async function persist(project: Project, rpc = new Rpc()) {
           csv_path: `${base}.csv`,
           json_path: `${base}.json`,
         })
-        .eq("id", id),
+        .eq("id", id).eq("status", "building")
+        .select("id").single(),
     );
+    if (!published || published.id !== id)
+      throw new Error("Snapshot publication was not confirmed.");
     return { id, holderCount: result.holders.length, credits: result.credits };
   } catch (error) {
     // A lost publication response may hide a committed complete snapshot.
