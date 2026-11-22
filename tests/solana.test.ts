@@ -232,3 +232,15 @@ test("malformed raw token balances fail instead of publishing incorrect totals",
     await assert.rejects(snapshotToken(mint, { client: rpc }), /Invalid raw token amount/);
   }
 });
+
+test("missing record identifiers cannot silently collapse holder data", async () => {
+  const nft = fixture([100, { items: [
+    { ownership: { owner: mint } }, { ownership: { owner: collection } },
+  ] }, { items: [] }, 110]);
+  await assert.rejects(snapshotNft(collection, { client: nft.rpc }), /identifier/);
+  const token = fixture([
+    { context: { slot: 100 }, value: { owner: TOKEN, data: { parsed: { type: "mint", info: { decimals: 0 } } } } },
+    { accounts: [mint, collection].map(owner => ({ account: { data: { parsed: { type: "account", info: { mint, owner, tokenAmount: { amount: "1", decimals: 0 } } } } } })), paginationKey: null }, 110,
+  ]);
+  await assert.rejects(snapshotToken(mint, { client: token.rpc }), /identifier/);
+});

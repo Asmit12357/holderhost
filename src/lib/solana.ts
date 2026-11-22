@@ -287,6 +287,8 @@ export async function snapshotNft(
     if (!Array.isArray(result.items) || result.errors?.length)
       throw new Error("Helius returned incomplete collection data.");
     if (result.items.length === 0) break;
+    if (result.items.some((asset) => !asset || typeof asset.id !== "string" || !asset.id.trim()))
+      throw new Error("Missing asset identifier; refusing an incomplete snapshot.");
     await hydrateTraits(result.items);
     let fresh = 0;
     for (const asset of result.items) {
@@ -408,6 +410,8 @@ export async function snapshotToken(
     if (!Array.isArray(result.accounts))
       throw new Error("Helius returned invalid token accounts.");
     for (const a of result.accounts) {
+      if (!a || typeof a.pubkey !== "string" || !a.pubkey.trim())
+        throw new Error("Missing account identifier; refusing an incomplete snapshot.");
       if (seen.has(a.pubkey)) continue;
       seen.add(a.pubkey);
       const parsed = a.account.data.parsed;
