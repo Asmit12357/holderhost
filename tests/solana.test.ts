@@ -244,3 +244,18 @@ test("missing record identifiers cannot silently collapse holder data", async ()
   ]);
   await assert.rejects(snapshotToken(mint, { client: token.rpc }), /identifier/);
 });
+
+test("metadata hydration stops launching work after the snapshot deadline", async (t) => {
+  let now = 0, calls = 0;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    now += 50000;
+    return Response.json({ attributes: [{ trait_type: "Color", value: "Blue" }] });
+  });
+  const { rpc } = fixture([100, { items: Array.from({ length: 1000 }, (_, i) => ({
+    id: `asset-${i}`, ownership: { owner: mint }, content: { json_uri: `https://arweave.net/fixture-${i}` },
+  })) }]);
+  await assert.rejects(snapshotNft(collection, { client: rpc }), /time budget/);
+  assert.ok(calls <= 5, `Started ${calls} metadata requests despite the deadline`);
+});

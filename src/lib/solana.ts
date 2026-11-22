@@ -52,6 +52,10 @@ export class Rpc {
     private transport: typeof fetch = fetch,
     private sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   ) {}
+  checkDeadline() {
+    if (Date.now() - this.started > 210000)
+      throw new Error("Snapshot exceeded the synchronous time budget. No partial snapshot was published.");
+  }
   async call<T>(method: string, params: unknown): Promise<T> {
     if (
       ![
@@ -66,10 +70,7 @@ export class Rpc {
     const key = process.env.HELIUS_API_KEY;
     if (!key) throw new Error("HELIUS_API_KEY is not configured.");
     for (let attempt = 0; attempt < 5; attempt++) {
-      if (Date.now() - this.started > 210000)
-        throw new Error(
-          "Snapshot exceeded the synchronous time budget. No partial snapshot was published.",
-        );
+      this.checkDeadline();
 
       const cost =
         method === "getAssetsByGroup" || method === "getProgramAccounts"
@@ -200,11 +201,12 @@ function validTraits(value: unknown): { trait_type: string; value: string | numb
 }
 // Fetch metadata only from fixed public gateways; never arbitrary project-controlled hosts.
 // Redirects are rejected, response size and request concurrency are bounded.
-async function hydrateTraits(assets: Asset[]) {
+async function hydrateTraits(assets: Asset[], rpc: Rpc) {
   let next = 0;
   await Promise.all(
     Array.from({ length: 16 }, async () => {
       while (next < assets.length) {
+        rpc.checkDeadline();
         const asset = assets[next++];
         if (validTraits(asset.content?.metadata?.attributes).length) continue;
         const uri = asset.content?.json_uri;
@@ -289,7 +291,7 @@ export async function snapshotNft(
     if (result.items.length === 0) break;
     if (result.items.some((asset) => !asset || typeof asset.id !== "string" || !asset.id.trim()))
       throw new Error("Missing asset identifier; refusing an incomplete snapshot.");
-    await hydrateTraits(result.items);
+    await hydrateTraits(result.items, rpc);
     let fresh = 0;
     for (const asset of result.items) {
       if (seen.has(asset.id)) continue;
