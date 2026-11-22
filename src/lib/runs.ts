@@ -21,6 +21,7 @@ export async function runSnapshot(project: Project) {
     );
   const rpc = new Rpc();
   let runId: string | undefined;
+  let published: Awaited<ReturnType<typeof persist>> | undefined;
   try {
     const row = checked(
       await client
@@ -40,6 +41,7 @@ export async function runSnapshot(project: Project) {
       );
     };
     const result = await persist(project, rpc);
+    published = result;
     checked(
       await client
         .from("projects")
@@ -59,6 +61,10 @@ export async function runSnapshot(project: Project) {
     );
     return result;
   } catch (error) {
+    if (published) return {
+      ...published,
+      warning: "Snapshot published. Run bookkeeping needs reconciliation; inspect the completed snapshot before retrying.",
+    };
     const message =
       error instanceof Error ? error.message : "Snapshot refresh failed.";
     await client

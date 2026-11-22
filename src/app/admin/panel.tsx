@@ -163,7 +163,7 @@ export function RunSnapshot({ id }: { id: string }) {
             const d = await r.json();
             setMessage(
               r.ok
-                ? `Saved ${d.holderCount.toLocaleString()} holders · ${d.credits} estimated credits`
+                ? `Saved ${d.holderCount.toLocaleString()} holders · ${d.credits} estimated credits${d.warning ? `. ${d.warning}` : ""}`
                 : d.error,
             );
             router.refresh();
