@@ -187,3 +187,16 @@ test("RPC retries stop when the snapshot deadline expires", async (t) => {
   assert.equal(calls, 1);
   assert.equal(rpc.credits, 1);
 });
+
+test("invalid NFT metadata does not crash scans or inflate trait coverage", async () => {
+  const { rpc } = fixture([100, { items: [
+    { id: "valid", ownership: { owner: mint }, content: { metadata: { attributes: [null, { trait_type: "Color", value: "Blue" }] } } },
+    { id: "invalid", ownership: { owner: mint }, content: { metadata: { attributes: [{ trait_type: 42, value: {} }] } } },
+    { id: "wrong-shape", ownership: { owner: mint }, content: { metadata: { attributes: "not an array" } } },
+  ] }, { items: [] }, 110]);
+  const result = await snapshotNft(collection, { client: rpc });
+  assert.equal(result.nftCount, 3);
+  assert.equal(result.holders[0].amount, "3");
+  assert.equal(result.traitCoverage, 1);
+  assert.deepEqual(result.rarity, [{ trait: "Color", value: "Blue", count: 1, frequency: 100, rarity: 1 }]);
+});

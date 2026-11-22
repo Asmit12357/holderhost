@@ -182,9 +182,16 @@ type Asset = {
   ownership: { owner: string };
   content?: {
     json_uri?: string;
-    metadata?: { attributes?: { trait_type: string; value: unknown }[] };
+    metadata?: { attributes?: unknown };
   };
 };
+function validTraits(value: unknown): { trait_type: string; value: string | number | boolean }[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((a) => a !== null && typeof a === "object" &&
+    typeof a.trait_type === "string" &&
+    (["string", "boolean"].includes(typeof a.value) ||
+      (typeof a.value === "number" && Number.isFinite(a.value))));
+}
 // Fetch metadata only from fixed public gateways; never arbitrary project-controlled hosts.
 // Redirects are rejected, response size and request concurrency are bounded.
 async function hydrateTraits(assets: Asset[]) {
@@ -193,7 +200,7 @@ async function hydrateTraits(assets: Asset[]) {
     Array.from({ length: 16 }, async () => {
       while (next < assets.length) {
         const asset = assets[next++];
-        if (asset.content?.metadata?.attributes?.length) continue;
+        if (validTraits(asset.content?.metadata?.attributes).length) continue;
         const uri = asset.content?.json_uri;
         if (!uri) continue;
         try {
@@ -285,7 +292,7 @@ export async function snapshotNft(
       if (excluded.has(owner)) continue;
       balances.set(owner, (balances.get(owner) || 0n) + 1n);
       nftCount++;
-      const attributes = asset.content?.metadata?.attributes;
+      const attributes = validTraits(asset.content?.metadata?.attributes);
       if (attributes?.length) {
         traitCoverage++;
         const unique = new Set<string>();
