@@ -131,13 +131,19 @@ export class Rpc {
       }
       if (!response.ok)
         throw new Error(`Helius request failed (HTTP ${response.status}).`);
-      const body = await response.json();
+      let body;
+      try {
+        body = await response.json();
+      } catch {
+        throw new Error("Helius returned an unreadable response. Please retry later.");
+      }
       if (body.error) {
         if (body.error.code === 429 && attempt < 4) {
           await this.sleep(500 * 2 ** attempt);
           continue;
         }
-        throw new Error(`Helius RPC failed (code ${body.error.code}).`);
+        const code = Number.isSafeInteger(body.error.code) ? body.error.code : "unknown";
+        throw new Error(`Helius RPC failed (code ${code}).`);
       }
       if (body.result === undefined)
         throw new Error("Helius returned an incomplete response.");

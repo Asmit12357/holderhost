@@ -200,3 +200,24 @@ test("invalid NFT metadata does not crash scans or inflate trait coverage", asyn
   assert.equal(result.traitCoverage, 1);
   assert.deepEqual(result.rarity, [{ trait: "Color", value: "Blue", count: 1, frequency: 100, rarity: 1 }]);
 });
+
+test("RPC decode errors never expose provider response contents", async () => {
+  for (const response of [
+    new Response("private-provider-marker is not JSON"),
+    new Response(new ReadableStream({ start(controller) { controller.error(new Error("private-provider-marker body stream failed")); } })),
+  ]) {
+    const rpc = new Rpc(async () => response);
+    await assert.rejects(rpc.call("getSlot", []), (error: Error) => {
+      assert.equal(error.message, "Helius returned an unreadable response. Please retry later.");
+      return true;
+    });
+  }
+});
+
+test("RPC error codes cannot disclose arbitrary provider text", async () => {
+  const rpc = new Rpc(async () => Response.json({ error: { code: "private-provider-marker", message: "private-provider-marker" } }));
+  await assert.rejects(rpc.call("getSlot", []), (error: Error) => {
+    assert.equal(error.message, "Helius RPC failed (code unknown).");
+    return true;
+  });
+});
