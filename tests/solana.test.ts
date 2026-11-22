@@ -174,3 +174,16 @@ test("malformed mint is rejected", async () => {
   const { rpc } = fixture([{ context: { slot: 100 }, value: null }]);
   await assert.rejects(snapshotToken(mint, { client: rpc }), /not an SPL/);
 });
+
+test("RPC retries stop when the snapshot deadline expires", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  let calls = 0;
+  const rpc = new Rpc(async () => {
+    calls++;
+    return new Response("", { status: 429 });
+  }, async () => { now = 210001; });
+  await assert.rejects(rpc.call("getSlot", []), /time budget/);
+  assert.equal(calls, 1);
+  assert.equal(rpc.credits, 1);
+});

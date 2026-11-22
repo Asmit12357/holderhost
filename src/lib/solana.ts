@@ -63,13 +63,14 @@ export class Rpc {
       ].includes(method)
     )
       throw new Error("Read-only RPC method required.");
-    if (Date.now() - this.started > 210000)
-      throw new Error(
-        "Snapshot exceeded the synchronous time budget. No partial snapshot was published.",
-      );
     const key = process.env.HELIUS_API_KEY;
     if (!key) throw new Error("HELIUS_API_KEY is not configured.");
     for (let attempt = 0; attempt < 5; attempt++) {
+      if (Date.now() - this.started > 210000)
+        throw new Error(
+          "Snapshot exceeded the synchronous time budget. No partial snapshot was published.",
+        );
+
       const cost =
         method === "getAssetsByGroup" || method === "getProgramAccounts"
           ? 10
