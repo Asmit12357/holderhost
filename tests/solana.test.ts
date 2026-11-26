@@ -259,3 +259,19 @@ test("metadata hydration stops launching work after the snapshot deadline", asyn
   await assert.rejects(snapshotNft(collection, { client: rpc }), /time budget/);
   assert.ok(calls <= 5, `Started ${calls} metadata requests despite the deadline`);
 });
+
+test("a malformed token page cannot end a snapshot successfully", async () => {
+  const mintInfo = {
+    context: { slot: 100 },
+    value: { owner: TOKEN_2022, data: { parsed: { type: "mint", info: { decimals: 0 } } } },
+  };
+  for (const cursor of [undefined, "", false, 0, {}, "   "]) {
+    const { rpc } = fixture([
+      mintInfo,
+      { accounts: [], paginationKey: "more" },
+      { accounts: [], paginationKey: cursor },
+      110,
+    ]);
+    await assert.rejects(snapshotToken(mint, { client: rpc }), /invalid pagination cursor/i);
+  }
+});

@@ -411,6 +411,9 @@ export async function snapshotToken(
       ]);
     if (!Array.isArray(result.accounts))
       throw new Error("Helius returned invalid token accounts.");
+    const cursor = result.paginationKey;
+    if (cursor !== null && (typeof cursor !== "string" || !cursor.trim()))
+      throw new Error("Invalid pagination cursor; refusing an incomplete snapshot.");
     for (const a of result.accounts) {
       if (!a || typeof a.pubkey !== "string" || !a.pubkey.trim())
         throw new Error("Missing account identifier; refusing an incomplete snapshot.");
@@ -434,7 +437,7 @@ export async function snapshotToken(
       if (amount > 0n && !excluded.has(owner))
         balances.set(owner, (balances.get(owner) || 0n) + amount);
     }
-    paginationKey = result.paginationKey;
+    paginationKey = cursor;
     if (paginationKey) {
       if (cursors.has(paginationKey))
         throw new Error("Helius repeated a pagination cursor.");
