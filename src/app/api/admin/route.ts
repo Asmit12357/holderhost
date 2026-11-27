@@ -35,7 +35,7 @@ export async function POST(req: Request) {
       (await cookies()).delete("hh_admin");
       return NextResponse.json({ ok: true });
     }
-    if (action === "snapshot") {
+    if (action === "snapshot" || action === "exclusion") {
       const project = checked(
         await db()
           .from("projects")
@@ -43,7 +43,9 @@ export async function POST(req: Request) {
           .eq("id", String(data.id))
           .single(),
       ) as Project;
-      return NextResponse.json(await runSnapshot(project));
+      return NextResponse.json(await runSnapshot(project, action === "exclusion" ? {
+        wallet: address(String(data.wallet || "")), excluded: data.excluded, label: String(data.label || ""),
+      } : undefined));
     }
     if (action !== "preview" && action !== "create")
       throw new Error("Unknown action.");

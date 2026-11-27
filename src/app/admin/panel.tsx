@@ -1,6 +1,39 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { Project } from "@/lib/db";
+import type { Holder, ExcludedHolder } from "@/lib/solana";
+import { WalletAddress } from "@/components/snapshot-display";
+import { formatAmount } from "@/lib/format";
+export function ExclusionEditor({ project, holders, exclusions }: { project: Project; holders: Holder[]; exclusions: ExcludedHolder[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [labels, setLabels] = useState<Record<string, string>>(project.exclusion_labels || {});
+  const rows = [...holders, ...exclusions.filter(e => !holders.some(h => h.wallet === e.wallet))];
+  return <details><summary>Review top 20 holders and exclusions</summary>
+    <p>Each toggle saves the project rule and runs a new snapshot. Automatic pool and burn exclusions remain enforced. If a refresh fails, the public page keeps the previous snapshot and its original rules.</p>
+    <div className="scroll"><table><thead><tr><th>Wallet</th><th>Balance</th><th>Label</th><th>Excluded</th></tr></thead><tbody>
+      {rows.map(h => {
+        const manual = project.exclude_list.includes(h.wallet);
+        const audit = exclusions.find(e => e.wallet === h.wallet);
+        const automatic = !!audit && ((audit.reason.startsWith("Owner account") || audit.reason.startsWith("Program-derived pool authority")) || audit.reason === "Standard burn address" || (!manual && audit.reason === "Project or global exclusion list"));
+        return <tr key={h.wallet}><td><WalletAddress wallet={h.wallet} /></td><td>{formatAmount(h.amount)}</td><td>
+          {automatic ? audit?.label : <select aria-label={`Exclusion label for ${h.wallet}`} disabled={busy} value={labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || ""} onChange={e => setLabels({ ...labels, [h.wallet]: e.target.value })}>
+            <option value="">Optional label</option>{["Pool", "Exchange", "Team", "Burn"].map(label => <option key={label}>{label}</option>)}
+          </select>}
+        </td><td><button type="button" disabled={busy || automatic} aria-pressed={manual || automatic} onClick={async () => {
+          setBusy(true); setMessage("Saving exclusion and refreshing snapshot…");
+          try {
+            const response = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "exclusion", id: project.id, wallet: h.wallet, excluded: !manual, label: labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || "" }) });
+            const data = await response.json();
+            setMessage(response.ok ? `Snapshot saved: ${data.holderCount.toLocaleString()} holders.${data.warning ? ` ${data.warning}` : ""}` : `${data.error} Check the saved rule; if it changed, rerun the snapshot after resolving the error.`);
+          } catch { setMessage("Request interrupted. Refresh the page to check the rule and snapshot before retrying."); }
+          finally { setBusy(false); router.refresh(); }
+        }}>{automatic ? "Auto-excluded" : manual ? "Include & refresh" : "Exclude & refresh"}</button></td></tr>;
+      })}
+    </tbody></table></div><p role="status">{message}</p>
+  </details>;
+}
 export function Login() {
   const [error, setError] = useState("");
   const router = useRouter();
@@ -136,7 +169,7 @@ export function ProjectForm() {
       </div>
       <p className="muted">
         Preview is free to the client; Helius usage still consumes provider
-        credits. Pool owners must be supplied explicitly.
+        credits. Known program-owned pool wallets are detected automatically. Review other custodial wallets below.
       </p>
       <p role="status">
         {busy ? "Reading mainnet. This can take several minutes…" : message}

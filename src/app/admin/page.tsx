@@ -1,7 +1,8 @@
+import type { Holder } from "@/lib/solana";
 import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
-import { projects, latest } from "@/lib/db";
-import { Login, ProjectForm, RunSnapshot, Logout } from "./panel";
+import { projects, latest, db, checked } from "@/lib/db";
+import { Login, ProjectForm, RunSnapshot, Logout, ExclusionEditor } from "./panel";
 export const dynamic = "force-dynamic";
 export default async function Admin() {
   let authenticated = false;
@@ -25,10 +26,11 @@ export default async function Admin() {
   let rows;
   try {
     rows = await Promise.all(
-      (await projects()).map(async (p) => ({
-        ...p,
-        snapshot: await latest(p.id),
-      })),
+      (await projects()).map(async (p) => {
+        const snapshot = await latest(p.id);
+        const holders = snapshot ? checked(await db().from("holders").select("wallet,amount,pct,rank").eq("snapshot_id", snapshot.id).order("rank").limit(20)) as Holder[] : [];
+        return { ...p, snapshot, holders };
+      }),
     );
   } catch {
     return (
@@ -73,6 +75,7 @@ export default async function Admin() {
               </div>
             )}
             <RunSnapshot id={p.id} />
+            {p.snapshot && <ExclusionEditor project={p} holders={p.holders} exclusions={p.snapshot.exclusions || []} />}
             {p.snapshot && (
               <div className="row">
                 <a href={`/api/admin/export?id=${p.snapshot.id}&format=csv`}>

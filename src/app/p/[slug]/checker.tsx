@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { formatAmount } from "@/lib/format";
 import { useRouter } from "next/navigation";
 export function Refresh() {
   const router = useRouter();
@@ -18,7 +20,11 @@ export function Checker({ slug, ready }: { slug: string; ready: boolean }) {
         e.preventDefault();
         setBusy(true);
         setResult("");
-        const wallet = new FormData(e.currentTarget).get("wallet");
+        const wallet = String(new FormData(e.currentTarget).get("wallet") || "").trim();
+        try {
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) throw new Error();
+          new PublicKey(wallet);
+        } catch { setResult("That doesn't look like a Solana address."); setBusy(false); return; }
         try {
           const response = await fetch(`/api/p/${slug}/check`, {
             method: "POST",
@@ -28,10 +34,9 @@ export function Checker({ slug, ready }: { slug: string; ready: boolean }) {
           const data = await response.json();
           setResult(
             response.ok
-              ? (data.eligible
-                  ? `Eligible in the stored snapshot. Counted balance: ${data.amount}.`
-                  : `Not eligible in the stored snapshot: no counted balance.`) +
-                  ` Snapshot: ${new Date(data.takenAt).toISOString()}`
+              ? data.excluded ? `Excluded address (${data.label})` : data.eligible
+                ? `In the snapshot: ${formatAmount(data.amount)} (rank #${data.rank})`
+                : "Not in the snapshot"
               : data.error,
           );
         } catch {
@@ -49,8 +54,7 @@ export function Checker({ slug, ready }: { slug: string; ready: boolean }) {
         name="wallet"
         autoComplete="off"
         spellCheck={false}
-        minLength={32}
-        maxLength={44}
+        maxLength={100}
         placeholder="Paste a public address"
         required
         disabled={!ready}

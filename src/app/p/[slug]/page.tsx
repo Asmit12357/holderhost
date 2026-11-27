@@ -1,9 +1,18 @@
 /* eslint-disable @next/next/no-img-element -- Client-supplied HTTPS logos load directly without a server image proxy. */
 import { notFound } from "next/navigation";
 import { db, checked, latest, type Project } from "@/lib/db";
-import type { Holder, Trait } from "@/lib/solana";
+import type { Holder, Trait, ExcludedHolder } from "@/lib/solana";
 import { Checker, Refresh } from "./checker";
+import { formatAmount } from "@/lib/format";
+import { WalletAddress, SnapshotTime, HolderTable, ExclusionList } from "@/components/snapshot-display";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  try {
+    const { slug } = await params;
+    const project = checked(await db().from("projects").select("name,eligibility_text").eq("slug", slug).maybeSingle());
+    return project ? { title: project.name, description: project.eligibility_text } : { title: "Project not found" };
+  } catch { return { title: "Holderhost" }; }
+}
 export default async function ProjectPage({
   params,
 }: {
@@ -26,7 +35,7 @@ export default async function ProjectPage({
             .select("wallet,amount,pct,rank")
             .eq("snapshot_id", snapshot.id)
             .order("rank")
-            .limit(25),
+            .limit(100),
         ) as Holder[];
     }
   } catch {
@@ -65,10 +74,9 @@ export default async function ProjectPage({
           )}
           <h1>{project.name}</h1>
         </div>
-        <p>Your community, in view.</p>
-        <small>
-          <code>{project.address}</code>
-        </small>
+        {project.is_sample && <span className="sample-badge">Unofficial test page</span>}
+        <p>{project.eligibility_text}</p>
+        <WalletAddress wallet={project.address} />
       </section>
       {project.last_error && (
         <div className="notice" role="status">
@@ -89,7 +97,7 @@ export default async function ProjectPage({
           <div className="metric">
             {snapshot ? snapshot.holder_count.toLocaleString() : "—"}
           </div>
-          <small>Page refreshes every minute from stored data.</small>
+          <small>Showing the latest snapshot. Next update: {project.update_schedule || "on request"}.</small>
         </section>
         <section className="card">
           <div className="eyebrow">
@@ -99,7 +107,7 @@ export default async function ProjectPage({
             className="metric"
             style={{ fontSize: 28, overflowWrap: "anywhere" }}
           >
-            {snapshot?.total_counted ?? "—"}
+            {snapshot ? formatAmount(snapshot.total_counted) : "—"}
           </div>
           <small>After configured wallet exclusions.</small>
         </section>
@@ -107,27 +115,24 @@ export default async function ProjectPage({
           <div className="eyebrow">LAST SNAPSHOT</div>
           <p>
             {snapshot
-              ? new Date(snapshot.taken_at).toISOString()
+              ? <SnapshotTime value={snapshot.taken_at} />
               : "Awaiting first snapshot"}
           </p>
-          <small>
-            {snapshot
-              ? `Observed slots ${snapshot.slot}–${snapshot.end_slot}. Live reads are not atomic.`
-              : "No live balance checks are made for visitors."}
-          </small>
+          {snapshot && <details className="snapshot-info"><summary aria-label="Snapshot timing information">ⓘ Snapshot details</summary><small>Observed slots {snapshot.slot}–{snapshot.end_slot}. Live reads are not atomic.</small></details>}
         </section>
       </div>
+      {snapshot && <ExclusionList exclusions={(snapshot.exclusions || []) as ExcludedHolder[]} />}
       <div className="grid">
         <section className="card">
           <div className="eyebrow">ELIGIBILITY CHECKER</div>
           <h2>Are you in the snapshot?</h2>
-          <p>{project.eligibility_text}</p>
           <p>
             <small>
               Rule: a positive counted balance qualifies. Excluded addresses do
               not qualify. This is an informational result.
             </small>
           </p>
+          <div className="trust-card"><strong>Read-only by design.</strong> This page only checks a public wallet address. It never asks for a seed phrase or private key, never connects a wallet, and can&apos;t move funds.</div>
           <Checker slug={slug} ready={!!snapshot} />
         </section>
         <section className="card">
@@ -146,31 +151,7 @@ export default async function ProjectPage({
       <section className="card">
         <h2>Top holders</h2>
         {snapshot ? (
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Rank</th>
-                  <th>Public address</th>
-                  <th>Balance</th>
-                  <th>Share</th>
-                </tr>
-              </thead>
-              <tbody>
-                {holders.map((h) => (
-                  <tr key={h.wallet}>
-                    <td>{h.rank}</td>
-                    <td className="address">{h.wallet}</td>
-                    <td>{h.amount}</td>
-                    <td>{Number(h.pct).toFixed(4)}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {holders.length === 0 && (
-              <p>No counted holders in this snapshot.</p>
-            )}
-          </div>
+          <HolderTable holders={holders} exclusions={(snapshot.exclusions || []) as ExcludedHolder[]} />
         ) : (
           <p>Holder data will appear after the first snapshot.</p>
         )}
