@@ -63,3 +63,46 @@ The private GitHub repository https://github.com/Asmit12357/holderhost contains 
 Production HTTP smoke checks passed: homepage and both real-data project pages returned 200; admin login set HttpOnly and Secure cookies; stored positive-balance eligibility matched the exact exported amount; authenticated JSON export succeeded with matching holder counts; logged-out export returned 403; logout succeeded. These production checks reused the persisted mainnet snapshots and did not perform a new production snapshot run.
 
 The live token project was visually checked at a 390 by 844 mobile viewport. The page had no horizontal overflow (document width 375, viewport 390). Submitting an actual stored holder through the browser displayed an eligible result with exact balance `138305487.958610700`. The temporary viewport override was reset afterward. The local NFT page was also inspected on mobile; full cross-browser/device coverage has not been performed.
+
+## Public-page polish and exclusion validation (26–27 November 2026)
+
+Implemented on `fix/phase-1-bug-hunt`. Schema migration 004 was applied successfully through the signed-in Supabase SQL editor. SLERF was named `SLERF` and marked `is_sample=true`. No manual exchange/team exclusions were invented.
+
+Preview: https://holderhost-git-fix-phase-1-bug-hunt-maximus20.vercel.app/p/slerf-mainnet-check (existing Vercel sign-in protection). Verified deployment: `holderhost-ij3lhoojc-maximus20.vercel.app`. Production alias was not redeployed.
+
+### Real SLERF snapshot
+
+- Snapshot: `c404a755-40b7-422a-9fa1-b6f310a8e4b0` at `2026-11-26T04:51:21.597+00:00`.
+- Counted holders: **2,092**.
+- Counted supply: **923554011.205151876** (display: **923,554,011.21**).
+- Top-10 share of counted supply: **41.071930%** (display: **41.07%**).
+- Thirteen funded pool wallets excluded; excluded supply **76,434,674.123406122**. The system and incinerator addresses had zero balance.
+- Run consumed 29 estimated credits and took 22.964 seconds. These are observations, not fixed expected values.
+
+| Excluded public wallet | Exact excluded balance | Reason |
+|---|---:|---|
+| `11111111111111111111111111111111` | 0.000000000 | Standard burn address |
+| `1nc1nerator11111111111111111111111111111111` | 0.000000000 | Standard burn address |
+| `HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC` | 45708988.615930848 | Program-derived pool authority for Meteora DAMM v2 (cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG) |
+| `GqH6Je8bNuuCtG2hCnpCWCda9ELGNX9x49NqHXb6xNs2` | 2.264394501 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `EGjeFn9vEXEm7fuwK3d48TkNbPFHRakjrLcZTfYsGuir` | 9.786764276 | Owner account belongs to Orca Whirlpool (whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc) |
+| `B4LwLm5N9XrY7ymL5psJifv2zysnNooPJnAt5NG6RBkE` | 1387.765962186 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `8cZgoNY3gQujc5h4x2TPg9oZyK3Z1ra2nMvn4nLbPWYE` | 78154.289972492 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `6RJePHREXq6SyyypWzdtA6ncLb2bx5BcYmpwaotT8BeR` | 30635239.591185832 | Owner account belongs to Orca Whirlpool (whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc) |
+| `7MbPxRpAELUtVCoHdCanjPm933m5qC3kkdVAmSaHr4Y6` | 4311.181162103 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `Fbk3q4icPibrNREvWWJTFQ2wifXRFqNF4tTzJPDciJ1` | 4825.738396483 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `8XAogG6CHPpgRcYGw2y1Byg9nrh6eEHaTkVCZVyRkzFe` | 12.425593891 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `DnR7BpteGqFYq6cuqMQwqAaVEGnjM9mFysrTPXqJTnPy` | 0.784978515 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `84bxScwCL84xBLMpFCNbmCkAYn2TPt2XvmKXD2HzQQuv` | 1597.536518152 | Owner account belongs to Meteora DLMM (LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo) |
+| `5tX3fsVLyuFS277LH4YX8a8mT9yz6F9J8qqjBi7n2TXW` | 141.168363142 | Owner account belongs to Orca Whirlpool (whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc) |
+| `DFUKFvgMAgWjsk5uRtJ8imstF2EV4MwAuLSZHaj7iHgh` | 2.974183701 | Owner account belongs to Orca Whirlpool (whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc) |
+
+### Checks actually executed
+
+- 63 deterministic tests passed; lint, TypeScript and production build passed. A preliminary build caught a nullable value in an ignored verification script; corrected and rebuilt successfully.
+- Persisted CSV and JSON downloaded from private storage: 2,092 unique counted holders, exact BigInt total reconciliation, exclusion audit equality, and no excluded addresses among counted holders.
+- Browser: title/sample badge, local timestamp, invalid-address message, excluded pool result, counted balance/rank, copy button, 10-to-100 expansion and excluded-wallet toggle verified.
+- Built admin: logged-out rule change denied; authenticated holder review, optional labels and automatic exclusions rendered. HTTP-origin login was correctly rejected by the production HTTPS requirement; verified with HTTPS-origin semantics and logged out.
+- Deployed preview: HTTP 200 page with expected title, real supply, concentration and trust notice. API: excluded pool HTTP 200, included holder HTTP 200 with exact amount and rank, invalid address HTTP 400.
+- Program-owned accounts resolved in batches of 100. Shared authorities for Raydium v4/CPMM and Meteora DAMM v2 are derived from official seeds, because account ownership alone misses system-owned or unallocated PDAs.
+- Unknown protocols and exchange/team beneficial ownership still require manual review. This is a non-atomic observation over live mainnet reads. Display rounding does not alter stored amounts or exports.
