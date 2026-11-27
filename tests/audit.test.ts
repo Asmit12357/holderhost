@@ -8,7 +8,7 @@ const key = (i: number) => { const b = Buffer.alloc(32); b.writeUInt32LE(i); b[3
 const mint = key(1), owner = key(2);
 process.env.HELIUS_API_KEY = "audit-fixture-only";
 function rpcFor(results: unknown[]) {
-  return new Rpc(async () => { assert.ok(results.length); return Response.json({ result: results.shift() }); });
+  return new Rpc(async (_url, init) => { const req = JSON.parse(String(init?.body)); if (req.method === "getMultipleAccounts") return Response.json({ result: { value: req.params[0].map(() => null) } }); assert.ok(results.length); return Response.json({ result: results.shift() }); });
 }
 test("compressed NFT ownership uses owner, not delegate or shared Merkle tree", async () => {
   const asset = (id: string, wallet: string) => ({ id, ownership: { owner: wallet, delegate: key(9), delegated: true }, compression: { compressed: true, tree: key(10) }, grouping: [{ group_key: "collection", group_value: mint }] });
@@ -36,6 +36,7 @@ test("20,000 token accounts paginate and export without loss", async (t) => {
     const request = JSON.parse(String(init?.body));
     if (request.method === "getAccountInfo") return Response.json({ result: { context: { slot: 100 }, value: { owner: TOKEN_2022, data: { parsed: { type: "mint", info: { decimals: 0 } } } } } });
     if (request.method === "getSlot") return Response.json({ result: 101 });
+    if (request.method === "getMultipleAccounts") return Response.json({ result: { value: request.params[0].map(() => null) } });
     assert.equal(request.method, "getProgramAccountsV2");
     assert.equal(request.params[1].paginationKey, page ? `page-${page}` : undefined);
     const offset = page++ * 1000;
@@ -47,7 +48,7 @@ test("20,000 token accounts paginate and export without loss", async (t) => {
   assert.equal(new Set(result.holders.map(h => h.wallet)).size, 20000);
   assert.equal(csv(result).split("\r\n").length, 20001);
   assert.equal(result.holders.at(-1)?.rank, 20000);
-  assert.equal(result.requests, 22);
+  assert.equal(result.requests, 222);
   t.diagnostic(`Synthetic scan: ${Math.round(performance.now() - start)} ms; heap delta ${Math.round((process.memoryUsage().heapUsed - before) / 1048576)} MiB (not peak memory)`);
 });
 test("bounded JSON input rejects oversized streamed requests and nonobjects", async () => {

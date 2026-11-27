@@ -18,7 +18,9 @@ process.env.HELIUS_API_KEY = "unit-test-only";
 function fixture(results: unknown[]) {
   const requests: { method: string; params: unknown }[] = [];
   const rpc = new Rpc(async (_url, init) => {
-    requests.push(JSON.parse(String(init?.body)));
+    const request = JSON.parse(String(init?.body));
+    requests.push(request);
+    if (request.method === "getMultipleAccounts") return Response.json({ result: { value: request.params[0].map(() => null) } });
     assert.ok(results.length, "Unexpected additional RPC call");
     return Response.json({ result: results.shift() });
   });
@@ -83,7 +85,7 @@ for (const program of [TOKEN, TOKEN_2022])
     const result = await snapshotToken(mint, { client: rpc, pools: [mint] });
     assert.equal(result.holders.length, 1);
     assert.equal(result.holders[0].amount, "2.00");
-    assert.equal(result.credits, 4);
+    assert.equal(result.credits, 5);
     assert.equal(result.slot, 100);
     assert.equal(result.endSlot, 110);
     assert.equal(requests[2].method, "getProgramAccountsV2");

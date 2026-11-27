@@ -1,3 +1,4 @@
+import { POOL_PROGRAMS, poolAuthorities } from "./pool-programs";
 import { PublicKey } from "@solana/web3.js";
 export const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -7,9 +8,11 @@ export const BURN = [
 ];
 export function address(value: string) {
   try {
-    return new PublicKey(value.trim()).toBase58();
+    const trimmed = value.trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)) throw new Error("Invalid address");
+    return new PublicKey(trimmed).toBase58();
   } catch {
-    throw new Error("Enter a valid public Solana address.");
+    throw new Error("That doesn't look like a Solana address.");
   }
 }
 export function decimal(raw: bigint, decimals: number) {
@@ -29,7 +32,9 @@ export type Trait = {
   frequency: number;
   rarity: number;
 };
+export type ExcludedHolder = { wallet: string; amount: string; label: string; reason: string };
 export type Snapshot = {
+  exclusions?: ExcludedHolder[];
   slot: number;
   endSlot: number;
   takenAt: string;
@@ -42,7 +47,7 @@ export type Snapshot = {
   credits: number;
   requests: number;
 };
-export type Options = { exclude?: string[]; pools?: string[]; client?: Rpc };
+export type Options = { exclude?: string[]; pools?: string[]; client?: Rpc; labels?: Record<string, string> };
 export class Rpc {
   credits = 0;
   requests = 0;
@@ -61,6 +66,7 @@ export class Rpc {
       ![
         "getSlot",
         "getAccountInfo",
+        "getMultipleAccounts",
         "getAssetsByGroup",
         "getProgramAccountsV2",
         "getProgramAccounts",
@@ -154,7 +160,7 @@ export class Rpc {
   }
 }
 function exclusions(o: Options) {
-  return new Set(
+  return new Set<string>(
     [
       ...BURN,
       ...(o.exclude || []),
@@ -274,6 +280,7 @@ export async function snapshotNft(
     balances = new Map<string, bigint>(),
     seen = new Set<string>();
   const slot = await rpc.call<number>("getSlot", [{ commitment: "finalized" }]);
+  const excludedAmounts = new Map<string, bigint>([...excluded].map(wallet => [wallet, 0n]));
   let traitCoverage = 0,
     nftCount = 0;
   const traits = new Map<
@@ -299,7 +306,10 @@ export async function snapshotNft(
       fresh++;
       if (asset.burnt) continue;
       const owner = address(asset.ownership.owner);
-      if (excluded.has(owner)) continue;
+      if (excluded.has(owner)) {
+        excludedAmounts.set(owner, (excludedAmounts.get(owner) || 0n) + 1n);
+        continue;
+      }
       balances.set(owner, (balances.get(owner) || 0n) + 1n);
       nftCount++;
       const attributes = validTraits(asset.content?.metadata?.attributes);
@@ -336,6 +346,7 @@ export async function snapshotNft(
     }))
     .sort((a, b) => b.rarity - a.rarity);
   return {
+    exclusions: [...excludedAmounts].map(([wallet, amount]) => ({ wallet, amount: amount.toString(), label: BURN.includes(wallet) ? "Burn" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : "Project or global exclusion list" })),
     slot,
     endSlot: await rpc.call<number>("getSlot", [{ commitment: "finalized" }]),
     takenAt: new Date().toISOString(),
@@ -434,7 +445,7 @@ export async function snapshotToken(
       if (amount > 18446744073709551615n)
         throw new Error("Invalid raw token amount; refusing an incomplete snapshot.");
       const owner = address(row.owner);
-      if (amount > 0n && !excluded.has(owner))
+      if (amount > 0n)
         balances.set(owner, (balances.get(owner) || 0n) + amount);
     }
     paginationKey = cursor;
@@ -444,7 +455,33 @@ export async function snapshotToken(
       cursors.add(paginationKey);
     }
   } while (paginationKey);
+  const audit: ExcludedHolder[] = [...excluded].map(wallet => ({
+    wallet, amount: decimal(balances.get(wallet) || 0n, decimals),
+    label: BURN.includes(wallet) ? "Burn" : o.labels?.[wallet] || "Excluded",
+    reason: BURN.includes(wallet) ? "Standard burn address" : "Project or global exclusion list",
+  }));
+  const authorities = await poolAuthorities();
+  const wallets = [...balances.keys()];
+  for (let offset = 0; offset < wallets.length; offset += 100) {
+    const batch = wallets.slice(offset, offset + 100);
+    const accounts = await rpc.call<{ value: ({ owner: string } | null)[] }>("getMultipleAccounts", [batch, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "finalized", minContextSlot: info.context.slot }]);
+    if (!Array.isArray(accounts.value) || accounts.value.length !== batch.length)
+      throw new Error("Incomplete pool detection response; snapshot stopped.");
+    batch.forEach((wallet, index) => {
+      const account = accounts.value[index];
+      if (account !== null && (!account || typeof account.owner !== "string")) throw new Error("Invalid owner program response.");
+      const derivedProgram = authorities.get(wallet);
+      const program = derivedProgram ? POOL_PROGRAMS[derivedProgram] : account ? POOL_PROGRAMS[account.owner] : undefined;
+      if (excluded.has(wallet) || program) {
+        const existing = audit.findIndex(row => row.wallet === wallet);
+        if (existing >= 0) audit.splice(existing, 1);
+        audit.push({ wallet, amount: decimal(balances.get(wallet)!, decimals), label: BURN.includes(wallet) ? "Burn" : program ? "Pool" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : derivedProgram ? `Program-derived pool authority for ${program} (${derivedProgram})` : program ? `Owner account belongs to ${program} (${account!.owner})` : "Project or global exclusion list" });
+        balances.delete(wallet);
+      }
+    });
+  }
   return {
+    exclusions: audit,
     slot: info.context.slot,
     endSlot: await rpc.call<number>("getSlot", [{ commitment: "finalized" }]),
     takenAt: new Date().toISOString(),

@@ -2,16 +2,18 @@ import "server-only";
 import { db, checked, type Project } from "./db";
 import { snapshotNft, snapshotToken, csv, Rpc } from "./solana";
 export async function collect(
-  project: Pick<Project, "type" | "address" | "exclude_list">,
+  project: Pick<Project, "type" | "address" | "exclude_list" | "exclusion_labels">,
   rpc = new Rpc(),
 ) {
   return project.type === "nft"
     ? snapshotNft(project.address, {
         exclude: project.exclude_list,
+        labels: project.exclusion_labels,
         client: rpc,
       })
     : snapshotToken(project.address, {
         exclude: project.exclude_list,
+        labels: project.exclusion_labels,
         client: rpc,
       });
 }
@@ -23,6 +25,7 @@ export async function persist(project: Project, rpc = new Rpc()) {
       .from("snapshots")
       .insert({
         project_id: project.id,
+        exclusions: result.exclusions || [],
         slot: result.slot,
         end_slot: result.endSlot,
         taken_at: result.takenAt,

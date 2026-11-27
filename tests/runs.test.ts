@@ -13,6 +13,7 @@ for (const failure of ["projects", "snapshot_runs"]) test(`published snapshot is
     if (url.hostname === "mainnet.helius-rpc.com") return Response.json({ result: rpcResults.shift() });
     assert.equal(url.hostname, "fixture.supabase.co");
     const body = url.pathname.startsWith("/rest/") && typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    if (url.pathname.endsWith("/projects") && (!init?.method || init.method === "GET")) return Response.json({ id: "project", slug: "fixture", name: "Fixture", type: "nft", address: wallet, exclude_list: [], logo_url: null, eligibility_text: "Fixture" });
     if (url.pathname.includes("/rpc/")) return Response.json(true);
     if (url.pathname.endsWith("/snapshot_locks")) { released = true; return Response.json({}); }
     if (url.pathname.endsWith("/snapshots")) {

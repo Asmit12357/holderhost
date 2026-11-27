@@ -4,7 +4,8 @@ import { db, checked, type Project } from "./db";
 import { collect, persist } from "./snapshots";
 import { Rpc } from "./solana";
 import { limit } from "./limits";
-export async function runSnapshot(project: Project) {
+import { editExclusion, type ExclusionEdit } from "./exclusion-edit";
+export async function runSnapshot(project: Project, edit?: ExclusionEdit) {
   const client = db(),
     token = randomUUID();
   await limit(`snapshot:${project.id}`, 1, 60);
@@ -23,6 +24,13 @@ export async function runSnapshot(project: Project) {
   let runId: string | undefined;
   let published: Awaited<ReturnType<typeof persist>> | undefined;
   try {
+    // Read settings after acquiring the same lock used by exclusion edits.
+    project = checked(await client.from("projects").select("*").eq("id", project.id).single()) as Project;
+    if (edit) {
+      const changes = editExclusion(project, edit);
+      checked(await client.from("projects").update(changes).eq("id", project.id));
+      project = { ...project, ...changes };
+    }
     const row = checked(
       await client
         .from("snapshot_runs")
