@@ -134,6 +134,7 @@ export function ProjectForm() {
       }}
     >
       <h2>Create a project</h2>
+      <label className="inline-toggle"><input type="checkbox" name="is_sample" /> Unofficial sample page (noindex)</label>
       <div className="grid">
         <div>
           <label htmlFor="name">Project name</label>

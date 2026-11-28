@@ -7,13 +7,7 @@ import { nextDailyUpdate } from "@/lib/time";
 import { formatAmount } from "@/lib/format";
 import { WalletAddress, SnapshotTime, HolderTable, ExclusionList, NextUpdate } from "@/components/snapshot-display";
 export const dynamic = "force-dynamic";
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  try {
-    const { slug } = await params;
-    const project = checked(await db().from("projects").select("name,eligibility_text").eq("slug", slug).maybeSingle());
-    return project ? { title: project.name, description: project.eligibility_text } : { title: "Project not found" };
-  } catch { return { title: "Holderhost" }; }
-}
+export { generateMetadata } from "@/lib/project-metadata";
 export default async function ProjectPage({
   params,
 }: {
@@ -78,7 +72,7 @@ export default async function ProjectPage({
           )}
           <h1>{project.name}</h1>
         </div>
-        {project.is_sample && <span className="sample-badge">Unofficial test page</span>}
+        {project.is_sample && <div className="notice">Unofficial sample page built from public on-chain data. Not affiliated with or endorsed by this project.</div>}
         <p>{project.eligibility_text}</p>
         <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} initialNext={initialNext} /></p>
         <WalletAddress wallet={project.address} />

@@ -100,6 +100,7 @@ export async function POST(req: Request) {
           slug,
           name,
           logo_url: logo || null,
+          is_sample: data.is_sample === "on" || data.is_sample === true,
           ...(eligibility ? { eligibility_text: eligibility } : {}),
         })
         .select("id")
