@@ -19,12 +19,13 @@ export default function RootLayout({
             holder<span>host</span>
           </Link>
           <span className="badge">SOLANA / MAINNET</span>
+          <Link href="/pay">Setup & hosting</Link>
           <Link href="/admin">Project admin</Link>
         </header>
         <main>{children}</main>
         <footer>
           <strong>Read-only by design.</strong> Public addresses only. No wallet
-          connection, signatures, private keys, or asset transfers.
+          connection, transaction signing, private keys, or asset transfers.
           <span>holderhost · Community clarity.</span>
         </footer>
       </body>

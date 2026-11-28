@@ -46,6 +46,7 @@ export default async function Admin() {
         <Logout />
       </div>
       <p>Snapshots and exports for your hosted communities.</p>
+      <p><Link href="/admin/payments">Review payment submissions</Link></p>
       <ProjectForm />
       <h2>Your projects</h2>
       {rows.length === 0 ? (

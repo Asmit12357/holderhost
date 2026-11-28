@@ -65,6 +65,7 @@ export class Rpc {
     if (
       ![
         "getSlot",
+        "getTransaction",
         "getAccountInfo",
         "getMultipleAccounts",
         "getAssetsByGroup",
