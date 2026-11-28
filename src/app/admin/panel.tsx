@@ -5,6 +5,27 @@ import type { Project } from "@/lib/db";
 import type { Holder, ExcludedHolder } from "@/lib/solana";
 import { WalletAddress } from "@/components/snapshot-display";
 import { formatAmount } from "@/lib/format";
+export function RefreshSchedule({ project }: { project: Project }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  return <form onSubmit={async e => {
+    e.preventDefault(); const schedule = new FormData(e.currentTarget).get("schedule");
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "schedule", id: project.id, schedule }) });
+      const result = await response.json();
+      setMessage(response.ok ? "Refresh schedule saved." : result.error); router.refresh();
+    } catch { setMessage("Could not confirm schedule change. Refresh before retrying."); }
+    finally { setBusy(false); }
+  }}>
+    <label htmlFor={`schedule-${project.id}`}>Snapshot schedule</label>
+    <select id={`schedule-${project.id}`} name="schedule" defaultValue={project.refresh_schedule || "manual"} disabled={busy}>
+      <option value="manual">Manual — on request</option><option value="daily">Daily — midnight UTC (within the hour)</option>
+    </select>
+    <small>Daily snapshots consume provider credits. Active runs and projects already refreshed today (UTC) are skipped.</small>
+    <div><button disabled={busy}>{busy ? "Saving…" : "Save schedule"}</button></div><p role="status">{message}</p>
+  </form>;
+}
 export function ExclusionEditor({ project, holders, exclusions }: { project: Project; holders: Holder[]; exclusions: ExcludedHolder[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");

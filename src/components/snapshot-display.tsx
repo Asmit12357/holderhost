@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { snapshotTime } from "@/lib/time";
+import { snapshotTime, nextDailyUpdate, localDate } from "@/lib/time";
 import { formatAmount } from "@/lib/format";
 import type { Holder, ExcludedHolder } from "@/lib/solana";
 
@@ -26,6 +26,16 @@ export function SnapshotTime({ value }: { value: string }) {
     return () => clearInterval(timer);
   }, [value]);
   return <time dateTime={value}>{text}</time>;
+}
+
+export function NextUpdate({ schedule, takenAt }: { schedule?: "manual" | "daily"; takenAt?: string }) {
+  const [text, setText] = useState("Loading local time…");
+  useEffect(() => {
+    const update = () => setText(localDate(nextDailyUpdate(Date.now(), takenAt)));
+    update(); const timer = setInterval(update, 60000);
+    return () => clearInterval(timer);
+  }, [takenAt]);
+  return <span>Next update: {schedule === "daily" ? <>{text} <small>(daily; starts within the following hour)</small></> : "on request"}</span>;
 }
 
 export function HolderTable({ holders, exclusions }: { holders: Holder[]; exclusions: ExcludedHolder[] }) {

@@ -2,7 +2,7 @@ import type { Holder } from "@/lib/solana";
 import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
 import { projects, latest, db, checked } from "@/lib/db";
-import { Login, ProjectForm, RunSnapshot, Logout, ExclusionEditor } from "./panel";
+import { Login, ProjectForm, RunSnapshot, Logout, ExclusionEditor, RefreshSchedule } from "./panel";
 export const dynamic = "force-dynamic";
 export default async function Admin() {
   let authenticated = false;
@@ -74,6 +74,7 @@ export default async function Admin() {
                 {p.last_error}
               </div>
             )}
+            <RefreshSchedule project={p} />
             <RunSnapshot id={p.id} />
             {p.snapshot && <ExclusionEditor project={p} holders={p.holders} exclusions={p.snapshot.exclusions || []} />}
             {p.snapshot && (

@@ -4,7 +4,7 @@ import { db, checked, latest, type Project } from "@/lib/db";
 import type { Holder, Trait, ExcludedHolder } from "@/lib/solana";
 import { Checker, Refresh } from "./checker";
 import { formatAmount } from "@/lib/format";
-import { WalletAddress, SnapshotTime, HolderTable, ExclusionList } from "@/components/snapshot-display";
+import { WalletAddress, SnapshotTime, HolderTable, ExclusionList, NextUpdate } from "@/components/snapshot-display";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -76,6 +76,7 @@ export default async function ProjectPage({
         </div>
         {project.is_sample && <span className="sample-badge">Unofficial test page</span>}
         <p>{project.eligibility_text}</p>
+        <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} /></p>
         <WalletAddress wallet={project.address} />
       </section>
       {project.last_error && (
@@ -97,7 +98,7 @@ export default async function ProjectPage({
           <div className="metric">
             {snapshot ? snapshot.holder_count.toLocaleString() : "—"}
           </div>
-          <small>Showing the latest snapshot. Next update: {project.update_schedule || "on request"}.</small>
+          <small>Showing the latest completed snapshot.</small>
         </section>
         <section className="card">
           <div className="eyebrow">

@@ -26,6 +26,7 @@ export type Project = {
   exclusion_labels?: Record<string, string>;
   is_sample?: boolean;
   update_schedule?: string | null;
+  refresh_schedule?: "manual" | "daily";
   eligibility_text: string;
   last_error?: string | null;
 };
