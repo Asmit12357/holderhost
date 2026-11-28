@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { snapshotTime } from "@/lib/time";
 import { formatAmount } from "@/lib/format";
 import type { Holder, ExcludedHolder } from "@/lib/solana";
 
@@ -16,15 +17,10 @@ export function WalletAddress({ wallet }: { wallet: string }) {
 }
 
 export function SnapshotTime({ value }: { value: string }) {
-  const [text, setText] = useState(value);
+  const [text, setText] = useState("Loading local time…");
   useEffect(() => {
     const update = () => {
-      const date = new Date(value), elapsed = Math.max(0, Date.now() - date.getTime());
-      const minutes = Math.floor(elapsed / 60000), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
-      const count = days || hours || minutes;
-      const unit = days ? "day" : hours ? "hour" : "minute";
-      const age = count ? `${count} ${unit}${count === 1 ? "" : "s"} ago` : "just now";
-      setText(`${date.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })} · ${age}`);
+      setText(snapshotTime(value, Date.now()));
     };
     update(); const timer = setInterval(update, 60000);
     return () => clearInterval(timer);
