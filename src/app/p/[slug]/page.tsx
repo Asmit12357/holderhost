@@ -50,6 +50,9 @@ export default async function ProjectPage({
     );
   }
   if (!project) notFound();
+  // This dynamic server page captures the request time and serializes it for hydration.
+  // eslint-disable-next-line react-hooks/purity -- Request-time server value, not a client render clock.
+  const initialNext = nextDailyUpdate(Date.now(), snapshot?.taken_at);
   const rarity = snapshot?.rarity as
     | { traits?: Trait[]; coverage?: number; total?: number }
     | undefined;
@@ -77,7 +80,7 @@ export default async function ProjectPage({
         </div>
         {project.is_sample && <span className="sample-badge">Unofficial test page</span>}
         <p>{project.eligibility_text}</p>
-        <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} initialNext={nextDailyUpdate(Date.now(), snapshot?.taken_at)} /></p>
+        <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} initialNext={initialNext} /></p>
         <WalletAddress wallet={project.address} />
       </section>
       {project.last_error && (
