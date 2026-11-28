@@ -17,7 +17,7 @@ export function WalletAddress({ wallet }: { wallet: string }) {
 }
 
 export function SnapshotTime({ value }: { value: string }) {
-  const [text, setText] = useState("Loading local time…");
+  const [text, setText] = useState(`${localDate(value, "UTC")} UTC`);
   useEffect(() => {
     const update = () => {
       setText(snapshotTime(value, Date.now()));
@@ -28,8 +28,8 @@ export function SnapshotTime({ value }: { value: string }) {
   return <time dateTime={value}>{text}</time>;
 }
 
-export function NextUpdate({ schedule, takenAt }: { schedule?: "manual" | "daily"; takenAt?: string }) {
-  const [text, setText] = useState("Loading local time…");
+export function NextUpdate({ schedule, takenAt, initialNext }: { schedule?: "manual" | "daily"; takenAt?: string; initialNext: string }) {
+  const [text, setText] = useState(`${localDate(initialNext, "UTC")} UTC`);
   useEffect(() => {
     const update = () => setText(localDate(nextDailyUpdate(Date.now(), takenAt)));
     update(); const timer = setInterval(update, 60000);

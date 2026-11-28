@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db, checked, latest, type Project } from "@/lib/db";
 import type { Holder, Trait, ExcludedHolder } from "@/lib/solana";
 import { Checker, Refresh } from "./checker";
+import { nextDailyUpdate } from "@/lib/time";
 import { formatAmount } from "@/lib/format";
 import { WalletAddress, SnapshotTime, HolderTable, ExclusionList, NextUpdate } from "@/components/snapshot-display";
 export const dynamic = "force-dynamic";
@@ -76,7 +77,7 @@ export default async function ProjectPage({
         </div>
         {project.is_sample && <span className="sample-badge">Unofficial test page</span>}
         <p>{project.eligibility_text}</p>
-        <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} /></p>
+        <p><NextUpdate schedule={project.refresh_schedule} takenAt={snapshot?.taken_at} initialNext={nextDailyUpdate(Date.now(), snapshot?.taken_at)} /></p>
         <WalletAddress wallet={project.address} />
       </section>
       {project.last_error && (
