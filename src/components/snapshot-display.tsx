@@ -48,8 +48,7 @@ export function HolderTable({ holders, exclusions }: { holders: Holder[]; exclus
 }
 
 export function ExclusionList({ exclusions }: { exclusions: ExcludedHolder[] }) {
-  const active = exclusions.filter(h => /[1-9]/.test(h.amount));
-  return <details className="exclusion-list"><summary>{active.length.toLocaleString()} wallets excluded (pools, exchanges, burn)</summary>
+  return <details className="exclusion-list"><summary>{exclusions.length.toLocaleString()} wallets excluded</summary>
     <p>Exclusions can also include team or other project-listed wallets. Zero-balance exclusions are listed for transparency. Shares use counted supply.</p>
     {exclusions.length ? <ul>{exclusions.map(h => <li key={h.wallet}><WalletAddress wallet={h.wallet} /> <strong>{h.label}</strong> · {formatAmount(h.amount)}<br /><small>{h.reason}</small></li>)}</ul> : <p>No exclusion audit was stored for this snapshot. Run a new snapshot to publish it.</p>}
   </details>;
