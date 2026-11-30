@@ -190,6 +190,26 @@ export function aggregate(
     })),
   };
 }
+const MARKETS: Record<string, string> = {
+  M2mx93ekt1fmXSVkTrUL9xVFHkmME8HTUi5Cyc5aF7K: "Magic Eden M2",
+  TSWAPaqyCSx2KABk68Shruf4rp7CxcNi8hAsbdwmHbN: "TensorSwap",
+  hausS13jsjafwWwGqZTUQRmWyvyxn9EQpqMwV1PBBmk: "Metaplex Auction House",
+};
+async function listingSeller(assetId: string, escrow: string) {
+  try {
+    const response = await fetch("https://api-mainnet.magiceden.dev/v2/tokens/" + address(assetId) + "/listings", { redirect: "error", signal: AbortSignal.timeout(2500) });
+    if (!response.ok) return;
+    const listings = await response.json();
+    if (!Array.isArray(listings)) return;
+    const sellers = new Set<string>();
+    for (const row of listings) {
+      if (row.tokenMint !== assetId || row.tokenSize !== 1 || (row.expiry > 0 && row.expiry <= Date.now()/1000)) continue;
+      sellers.add(address(row.seller));
+    }
+    const [seller] = sellers;
+    if (sellers.size === 1 && seller !== escrow) return seller;
+  } catch { /* Unknown seller: retain the escrow exclusion. */ }
+}
 type Asset = {
   interface?: string;
   id: string;
@@ -284,6 +304,7 @@ export async function snapshotNft(
   const slot = await rpc.call<number>("getSlot", [{ commitment: "finalized" }]);
   const excludedAmounts = new Map<string, bigint>([...excluded].map(wallet => [wallet, 0n]));
   const checkedCoreOwners = new Set<string>();
+  const markets = new Map<string, string>();
   const corePools = new Map<string, string>();
   let traitCoverage = 0,
     nftCount = 0;
@@ -302,7 +323,7 @@ export async function snapshotNft(
     if (result.items.length === 0) break;
     if (result.items.some((asset) => !asset || typeof asset.id !== "string" || !asset.id.trim()))
       throw new Error("Missing asset identifier; refusing an incomplete snapshot.");
-    const coreOwners = [...new Set(result.items.filter(asset => asset.interface === "MplCoreAsset" && !asset.burnt).map(asset => address(asset.ownership.owner)))].filter(wallet => !checkedCoreOwners.has(wallet));
+    const coreOwners = [...new Set(result.items.filter(asset => asset.interface && !asset.burnt).map(asset => address(asset.ownership.owner)))].filter(wallet => !checkedCoreOwners.has(wallet));
     if (coreOwners.length) {
       const authorities = await poolAuthorities();
       for (let offset = 0; offset < coreOwners.length; offset += 100) {
@@ -312,6 +333,12 @@ export async function snapshotNft(
         batch.forEach((wallet, index) => {
           checkedCoreOwners.add(wallet);
           const program = authorities.get(wallet) || accounts.value[index]?.owner;
+          const market = MARKETS[wallet] || (program && MARKETS[program]);
+          if (market) {
+            markets.set(wallet, market);
+            excluded.add(wallet);
+            if (!excludedAmounts.has(wallet)) excludedAmounts.set(wallet, 0n);
+          }
           if (program && POOL_PROGRAMS[program]) {
             corePools.set(wallet, POOL_PROGRAMS[program]);
             excluded.add(wallet);
@@ -326,7 +353,11 @@ export async function snapshotNft(
       seen.add(asset.id);
       fresh++;
       if (asset.burnt) continue;
-      const owner = address(asset.ownership.owner);
+      let owner: string = address(asset.ownership.owner);
+      if (markets.has(owner)) {
+        rpc.checkDeadline();
+        owner = await listingSeller(asset.id, owner) || owner;
+      }
       if (excluded.has(owner)) {
         excludedAmounts.set(owner, (excludedAmounts.get(owner) || 0n) + 1n);
         continue;
@@ -367,7 +398,7 @@ export async function snapshotNft(
     }))
     .sort((a, b) => b.rarity - a.rarity);
   return {
-    exclusions: [...excludedAmounts].map(([wallet, amount]) => ({ wallet, amount: amount.toString(), label: BURN.includes(wallet) ? "Burn" : corePools.has(wallet) ? "Pool" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : corePools.get(wallet) || "Project or global exclusion list" })),
+    exclusions: [...excludedAmounts].map(([wallet, amount]) => ({ wallet, amount: amount.toString(), label: BURN.includes(wallet) ? "Burn" : markets.has(wallet) ? "Marketplace escrow" : corePools.has(wallet) ? "Pool" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : markets.get(wallet) || corePools.get(wallet) || "Project or global exclusion list" })),
     slot,
     endSlot: await rpc.call<number>("getSlot", [{ commitment: "finalized" }]),
     takenAt: new Date().toISOString(),
@@ -493,10 +524,11 @@ export async function snapshotToken(
       if (account !== null && (!account || typeof account.owner !== "string")) throw new Error("Invalid owner program response.");
       const derivedProgram = authorities.get(wallet);
       const program = derivedProgram ? POOL_PROGRAMS[derivedProgram] : account ? POOL_PROGRAMS[account.owner] : undefined;
-      if (excluded.has(wallet) || program) {
+      const vault = account && account.owner !== BURN[0] && !PublicKey.isOnCurve(new PublicKey(wallet).toBytes()) && o.labels?.[wallet] !== "Count program vault";
+      if (excluded.has(wallet) || program || vault) {
         const existing = audit.findIndex(row => row.wallet === wallet);
         if (existing >= 0) audit.splice(existing, 1);
-        audit.push({ wallet, amount: decimal(balances.get(wallet)!, decimals), label: BURN.includes(wallet) ? "Burn" : program ? "Pool" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : derivedProgram ? `Program-derived pool authority for ${program} (${derivedProgram})` : program ? `Owner account belongs to ${program} (${account!.owner})` : "Project or global exclusion list" });
+        audit.push({ wallet, amount: decimal(balances.get(wallet)!, decimals), label: BURN.includes(wallet) ? "Burn" : program ? "Pool" : vault ? "Protocol/program vault" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : derivedProgram ? `Program-derived pool authority for ${program} (${derivedProgram})` : program ? `Owner account belongs to ${program} (${account!.owner})` : vault ? "Protocol/program vault owned by " + account!.owner : "Project or global exclusion list" });
         balances.delete(wallet);
       }
     });

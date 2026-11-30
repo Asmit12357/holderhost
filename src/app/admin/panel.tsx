@@ -37,20 +37,21 @@ export function ExclusionEditor({ project, holders, exclusions }: { project: Pro
       {rows.map(h => {
         const manual = project.exclude_list.includes(h.wallet);
         const audit = exclusions.find(e => e.wallet === h.wallet);
-        const automatic = !!audit && ((audit.reason.startsWith("Owner account") || audit.reason.startsWith("Program-derived pool authority")) || audit.reason === "Standard burn address" || (!manual && audit.reason === "Project or global exclusion list"));
+        const vault = audit?.label === "Protocol/program vault";
+        const automatic = !!audit && (audit.label === "Marketplace escrow" || (audit.reason.startsWith("Owner account") || audit.reason.startsWith("Program-derived pool authority")) || audit.reason === "Standard burn address" || (!manual && audit.reason === "Project or global exclusion list"));
         return <tr key={h.wallet}><td><WalletAddress wallet={h.wallet} /></td><td>{formatAmount(h.amount)}</td><td>
-          {automatic ? audit?.label : <select aria-label={`Exclusion label for ${h.wallet}`} disabled={busy} value={labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || ""} onChange={e => setLabels({ ...labels, [h.wallet]: e.target.value })}>
+          {automatic || vault ? audit?.label : <select aria-label={`Exclusion label for ${h.wallet}`} disabled={busy} value={labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || ""} onChange={e => setLabels({ ...labels, [h.wallet]: e.target.value })}>
             <option value="">Optional label</option>{["Pool", "Exchange", "Team", "Burn"].map(label => <option key={label}>{label}</option>)}
           </select>}
         </td><td><button type="button" disabled={busy || automatic} aria-pressed={manual || automatic} onClick={async () => {
           setBusy(true); setMessage("Saving exclusion and refreshing snapshot…");
           try {
-            const response = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "exclusion", id: project.id, wallet: h.wallet, excluded: !manual, label: labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || "" }) });
+            const response = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "exclusion", id: project.id, wallet: h.wallet, excluded: !(manual || vault), label: vault ? "Count program vault" : labels[h.wallet] === "Count program vault" ? "" : labels[h.wallet] === "Excluded" ? "" : labels[h.wallet] || "" }) });
             const data = await response.json();
             setMessage(response.ok ? `Snapshot saved: ${data.holderCount.toLocaleString()} holders.${data.warning ? ` ${data.warning}` : ""}` : `${data.error} Check the saved rule; if it changed, rerun the snapshot after resolving the error.`);
           } catch { setMessage("Request interrupted. Refresh the page to check the rule and snapshot before retrying."); }
           finally { setBusy(false); router.refresh(); }
-        }}>{automatic ? "Auto-excluded" : manual ? "Include & refresh" : "Exclude & refresh"}</button></td></tr>;
+        }}>{automatic ? "Auto-excluded" : manual || vault ? "Include & refresh" : "Exclude & refresh"}</button></td></tr>;
       })}
     </tbody></table></div><p role="status">{message}</p>
   </details>;
