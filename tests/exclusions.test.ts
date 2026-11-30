@@ -72,3 +72,19 @@ test("admin exclusion edits deduplicate rules and preserve other labels", () => 
   assert.equal(editExclusion({ ...project, ...changed }, { wallet, excluded: false, label: "" }).exclude_list.length, 1);
   assert.throws(() => editExclusion(project, { wallet: BURN[1], excluded: false, label: "" }), /always excluded/);
 });
+
+for (const tokenProgram of [TOKEN, TOKEN_2022]) {
+  test("resolve nested authorities and count a self-owned token account: " + tokenProgram, async () => {
+    const self = "Bvj4gAfpvv7zRdF6mz7XXp2soTsGuvGrYXs1bzEYvmsn";
+    const rpc = new Rpc(async (_url, init) => {
+      const { method, params } = JSON.parse(String(init?.body));
+      if (method === "getAccountInfo") return Response.json({result:{context:{slot:100},value:{owner:tokenProgram,data:{parsed:{type:"mint",info:{decimals:0}}}}}});
+      if (method === "getSlot") return Response.json({result:101});
+      if (method === "getMultipleAccounts") return Response.json({result:{value:params[0].map(() => ({owner:tokenProgram,data:{parsed:{type:"account",info:{owner:self}}}}))}});
+      return Response.json({result:{paginationKey:null,accounts:[self,wallet].map((owner,i)=>({pubkey:key(20+i),account:{data:{parsed:{type:"account",info:{mint,owner,tokenAmount:{amount:"75",decimals:0}}}}}}))}});
+    });
+    const result = await snapshotToken(mint,{client:rpc});
+    assert.deepEqual(result.holders.map(h=>[h.wallet,h.amount]),[[self,"150"]]);
+    assert.ok(!result.exclusions?.some(e=>e.wallet===self || e.wallet===wallet));
+  });
+}

@@ -513,25 +513,63 @@ export async function snapshotToken(
     reason: BURN.includes(wallet) ? "Standard burn address" : "Project or global exclusion list",
   }));
   const authorities = await poolAuthorities();
-  const wallets = [...balances.keys()];
-  for (let offset = 0; offset < wallets.length; offset += 100) {
-    const batch = wallets.slice(offset, offset + 100);
-    const accounts = await rpc.call<{ value: ({ owner: string } | null)[] }>("getMultipleAccounts", [batch, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "finalized", minContextSlot: info.context.slot }]);
-    if (!Array.isArray(accounts.value) || accounts.value.length !== batch.length)
-      throw new Error("Incomplete pool detection response; snapshot stopped.");
-    batch.forEach((wallet, index) => {
-      const account = accounts.value[index];
-      if (account !== null && (!account || typeof account.owner !== "string")) throw new Error("Invalid owner program response.");
+  const programs = new Map<string, string | undefined>();
+  const parents = new Map<string, string>();
+  let pending = [...balances.keys()];
+  while (pending.length) {
+    const next = new Set<string>();
+    for (let offset = 0; offset < pending.length; offset += 100) {
+      const batch = pending.slice(offset, offset + 100);
+      const config = { commitment: "finalized", minContextSlot: info.context.slot };
+      const accounts = await rpc.call<{ value: ({ owner: string } | null)[] }>("getMultipleAccounts", [batch, { ...config, encoding: "base64", dataSlice: { offset: 0, length: 0 } }]);
+      if (accounts.value?.length !== batch.length) throw new Error("Incomplete pool detection response; snapshot stopped.");
+      const tokenAccounts: string[] = [];
+      batch.forEach((wallet, i) => {
+        const account = accounts.value[i];
+        if (account !== null && !account?.owner) throw new Error("Invalid owner program response.");
+        programs.set(wallet, account?.owner);
+        if (account?.owner === TOKEN || account?.owner === TOKEN_2022) tokenAccounts.push(wallet);
+      });
+      if (!tokenAccounts.length) continue;
+      const parsed = await rpc.call<{value: ({owner: string; data: {parsed?: {type: string; info: {owner: string}}}} | null)[]}>("getMultipleAccounts", [tokenAccounts, { ...config, encoding: "jsonParsed" }]);
+      if (parsed.value?.length !== tokenAccounts.length) throw new Error("Incomplete token authority response.");
+      tokenAccounts.forEach((wallet, i) => {
+        const row = parsed.value[i];
+        if (!row || row.owner !== programs.get(wallet) || !row.data.parsed) throw new Error("Unresolved token authority.");
+        if (row.data.parsed.type !== "account") return;
+        const parent = address(row.data.parsed.info.owner);
+        if (parent === wallet) return;
+        parents.set(wallet, parent);
+        if (!programs.has(parent)) next.add(parent);
+      });
+    }
+    pending = [...next].filter(wallet => !programs.has(wallet));
+  }
+  const resolved = new Map<string, bigint>();
+  for (const [source, amount] of balances) {
+    let wallet = source;
+    const visited = new Set<string>();
+    while (parents.has(wallet) && !excluded.has(wallet) && !authorities.has(wallet)) {
+      if (visited.has(wallet)) throw new Error("Cyclic token authority chain.");
+      visited.add(wallet);
+      wallet = parents.get(wallet)!;
+    }
+    resolved.set(wallet, (resolved.get(wallet) || 0n) + amount);
+  }
+  balances.clear();
+  for (const [wallet, amount] of resolved) {
+      balances.set(wallet, amount);
+      const owner = programs.get(wallet);
+      const account = owner ? { owner } : null;
       const derivedProgram = authorities.get(wallet);
       const program = derivedProgram ? POOL_PROGRAMS[derivedProgram] : account ? POOL_PROGRAMS[account.owner] : undefined;
-      const vault = account && account.owner !== BURN[0] && !PublicKey.isOnCurve(new PublicKey(wallet).toBytes()) && o.labels?.[wallet] !== "Count program vault";
+      const vault = account && account.owner !== TOKEN && account.owner !== TOKEN_2022 && account.owner !== BURN[0] && !PublicKey.isOnCurve(new PublicKey(wallet).toBytes()) && o.labels?.[wallet] !== "Count program vault";
       if (excluded.has(wallet) || program || vault) {
         const existing = audit.findIndex(row => row.wallet === wallet);
         if (existing >= 0) audit.splice(existing, 1);
         audit.push({ wallet, amount: decimal(balances.get(wallet)!, decimals), label: BURN.includes(wallet) ? "Burn" : program ? "Pool" : vault ? "Protocol/program vault" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : derivedProgram ? `Program-derived pool authority for ${program} (${derivedProgram})` : program ? `Owner account belongs to ${program} (${account!.owner})` : vault ? "Protocol/program vault owned by " + account!.owner : "Project or global exclusion list" });
         balances.delete(wallet);
       }
-    });
   }
   return {
     exclusions: audit,
