@@ -65,7 +65,7 @@ async function main() {
   ]) {
     const existing = await db
       .from("projects")
-      .select("id,address,type")
+      .select("id,address,type,name")
       .eq("slug", project.slug)
       .maybeSingle();
     if (existing.error) throw new Error("Project query failed");
@@ -166,7 +166,7 @@ async function main() {
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes("Read-only by design"));
-    assert.ok(html.includes(project.name));
+    assert.ok(html.includes(existing.data?.name ?? project.name));
     assert.ok(html.includes("Top holders"));
     const run = await db
       .from("snapshot_runs")
