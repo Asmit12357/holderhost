@@ -36,7 +36,9 @@ export async function checkStoredPayment(id: string, quote: PaymentQuote, signat
   let verification = { verified: false, reason: "Provider unavailable; manual review required." };
   try {
     const tx = await new Rpc().call<ParsedPaymentTransaction | null>("getTransaction", [signature, { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 }]);
-    verification = verifyPayment(tx, quote, signature);
+    verification = quote.receiver === receivingAddress()
+      ? verifyPayment(tx, quote, signature)
+      : { verified: false, reason: "The receiving address has changed. Manual review required." };
   } catch { /* Save the submission even when provider verification is unavailable. */ }
   checked(await db().from("payments").update({ status: verification.verified ? "verified" : "pending", verification_note: verification.reason }).eq("id", id).eq("status", "pending"));
 }
