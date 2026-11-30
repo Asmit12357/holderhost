@@ -191,6 +191,7 @@ export function aggregate(
   };
 }
 type Asset = {
+  interface?: string;
   id: string;
   burnt?: boolean;
   ownership: { owner: string };
@@ -282,6 +283,8 @@ export async function snapshotNft(
     seen = new Set<string>();
   const slot = await rpc.call<number>("getSlot", [{ commitment: "finalized" }]);
   const excludedAmounts = new Map<string, bigint>([...excluded].map(wallet => [wallet, 0n]));
+  const checkedCoreOwners = new Set<string>();
+  const corePools = new Map<string, string>();
   let traitCoverage = 0,
     nftCount = 0;
   const traits = new Map<
@@ -299,6 +302,23 @@ export async function snapshotNft(
     if (result.items.length === 0) break;
     if (result.items.some((asset) => !asset || typeof asset.id !== "string" || !asset.id.trim()))
       throw new Error("Missing asset identifier; refusing an incomplete snapshot.");
+    const coreOwners = [...new Set(result.items.filter(asset => asset.interface === "MplCoreAsset" && !asset.burnt).map(asset => address(asset.ownership.owner)))].filter(wallet => !checkedCoreOwners.has(wallet));
+    if (coreOwners.length) {
+      const authorities = await poolAuthorities();
+      for (let offset = 0; offset < coreOwners.length; offset += 100) {
+        const batch = coreOwners.slice(offset, offset + 100);
+        const accounts = await rpc.call<{ value: ({ owner: string } | null)[] }>("getMultipleAccounts", [batch, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "finalized", minContextSlot: slot }]);
+        if (accounts.value?.length !== batch.length) throw new Error("Incomplete Core owner lookup.");
+        batch.forEach((wallet, index) => {
+          checkedCoreOwners.add(wallet);
+          const program = authorities.get(wallet) || accounts.value[index]?.owner;
+          if (program && POOL_PROGRAMS[program]) {
+            corePools.set(wallet, POOL_PROGRAMS[program]);
+            excluded.add(wallet);
+          }
+        });
+      }
+    }
     await hydrateTraits(result.items, rpc);
     let fresh = 0;
     for (const asset of result.items) {
@@ -347,7 +367,7 @@ export async function snapshotNft(
     }))
     .sort((a, b) => b.rarity - a.rarity);
   return {
-    exclusions: [...excludedAmounts].map(([wallet, amount]) => ({ wallet, amount: amount.toString(), label: BURN.includes(wallet) ? "Burn" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : "Project or global exclusion list" })),
+    exclusions: [...excludedAmounts].map(([wallet, amount]) => ({ wallet, amount: amount.toString(), label: BURN.includes(wallet) ? "Burn" : corePools.has(wallet) ? "Pool" : o.labels?.[wallet] || "Excluded", reason: BURN.includes(wallet) ? "Standard burn address" : corePools.get(wallet) || "Project or global exclusion list" })),
     slot,
     endSlot: await rpc.call<number>("getSlot", [{ commitment: "finalized" }]),
     takenAt: new Date().toISOString(),
