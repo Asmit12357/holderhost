@@ -1,5 +1,6 @@
 import { limit, clientKey, RateLimitError, readJson } from "@/lib/limits";
 import { db, checked, latest } from "@/lib/db";
+import type { ExcludedHolder } from "@/lib/solana";
 import { address } from "@/lib/solana";
 export async function POST(
   req: Request,
@@ -22,10 +23,12 @@ export async function POST(
         { error: "No completed snapshot is available yet." },
         { status: 409 },
       );
+    const excluded = (snapshot.exclusions || []).find((row: ExcludedHolder) => row.wallet === wallet);
+    if (excluded) return Response.json({ eligible: false, excluded: true, label: excluded.label, takenAt: snapshot.taken_at }, { headers: { "Cache-Control": "no-store" } });
     const holder = checked(
       await db()
         .from("holders")
-        .select("amount")
+        .select("amount,rank")
         .eq("snapshot_id", snapshot.id)
         .eq("wallet", wallet)
         .maybeSingle(),
@@ -34,6 +37,7 @@ export async function POST(
       {
         eligible: !!holder,
         amount: holder?.amount || "0",
+        rank: holder?.rank,
         takenAt: snapshot.taken_at,
       },
       { headers: { "Cache-Control": "no-store" } },

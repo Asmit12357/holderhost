@@ -221,3 +221,18 @@ code {
     padding: 10px 6px;
   }
 }
+
+.wallet-address { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-family: monospace; }
+.copy-button { font-size: 11px; padding: 4px 7px; margin: 0; background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.sample-badge { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); font-size: 12px; }
+.trust-card { padding: 18px; margin: 24px 0; border: 1px solid #2b775b; border-radius: 12px; background: #142d24; font-size: 14px; }
+.trust-card strong { color: var(--accent); }
+.inline-toggle { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.inline-toggle input { width: auto; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.exclusion-list { padding: 20px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.exclusion-list li { margin: 18px 0; }
+summary { cursor: pointer; color: var(--muted); }
+.snapshot-info { font-size: 12px; position: relative; }
+.snapshot-info[open] small { display: block; background: var(--bg); padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.excluded-row { color: var(--muted); background: #111721; }

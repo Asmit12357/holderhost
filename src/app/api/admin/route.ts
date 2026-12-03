@@ -35,7 +35,19 @@ export async function POST(req: Request) {
       (await cookies()).delete("hh_admin");
       return NextResponse.json({ ok: true });
     }
-    if (action === "snapshot") {
+    if (action === "payment-review") {
+      if (!["pending", "verified", "rejected"].includes(data.status)) throw new Error("Choose a valid payment status.");
+      const payment = checked(await db().from("payments").update({ status: data.status, verification_note: "Reviewed manually by admin." }).eq("id", String(data.id)).select("id,status").single());
+      return NextResponse.json(payment);
+    }
+    if (action === "schedule") {
+      if (!["manual", "daily"].includes(data.schedule)) throw new Error("Choose manual or daily updates.");
+      if (data.schedule === "daily" && (!process.env.CRON_SECRET || process.env.CRON_SECRET.length < 32))
+        throw new Error("Configure CRON_SECRET before enabling daily updates.");
+      const project = checked(await db().from("projects").update({ refresh_schedule: data.schedule }).eq("id", String(data.id)).select("id,refresh_schedule").single());
+      return NextResponse.json(project);
+    }
+    if (action === "snapshot" || action === "exclusion") {
       const project = checked(
         await db()
           .from("projects")
@@ -43,7 +55,9 @@ export async function POST(req: Request) {
           .eq("id", String(data.id))
           .single(),
       ) as Project;
-      return NextResponse.json(await runSnapshot(project));
+      return NextResponse.json(await runSnapshot(project, action === "exclusion" ? {
+        wallet: address(String(data.wallet || "")), excluded: data.excluded, label: String(data.label || ""),
+      } : undefined));
     }
     if (action !== "preview" && action !== "create")
       throw new Error("Unknown action.");
@@ -91,6 +105,7 @@ export async function POST(req: Request) {
           slug,
           name,
           logo_url: logo || null,
+          is_sample: data.is_sample === "on" || data.is_sample === true,
           ...(eligibility ? { eligibility_text: eligibility } : {}),
         })
         .select("id")

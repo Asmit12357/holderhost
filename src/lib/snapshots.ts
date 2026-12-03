@@ -2,16 +2,18 @@ import "server-only";
 import { db, checked, type Project } from "./db";
 import { snapshotNft, snapshotToken, csv, Rpc } from "./solana";
 export async function collect(
-  project: Pick<Project, "type" | "address" | "exclude_list">,
+  project: Pick<Project, "type" | "address" | "exclude_list" | "exclusion_labels">,
   rpc = new Rpc(),
 ) {
   return project.type === "nft"
     ? snapshotNft(project.address, {
         exclude: project.exclude_list,
+        labels: project.exclusion_labels,
         client: rpc,
       })
     : snapshotToken(project.address, {
         exclude: project.exclude_list,
+        labels: project.exclusion_labels,
         client: rpc,
       });
 }
@@ -23,6 +25,7 @@ export async function persist(project: Project, rpc = new Rpc()) {
       .from("snapshots")
       .insert({
         project_id: project.id,
+        exclusions: result.exclusions || [],
         slot: result.slot,
         end_slot: result.endSlot,
         taken_at: result.takenAt,
@@ -66,7 +69,7 @@ export async function persist(project: Project, rpc = new Rpc()) {
           contentType: "application/json",
         }),
     );
-    checked(
+    const published = checked(
       await client
         .from("snapshots")
         .update({
@@ -74,14 +77,20 @@ export async function persist(project: Project, rpc = new Rpc()) {
           csv_path: `${base}.csv`,
           json_path: `${base}.json`,
         })
-        .eq("id", id),
+        .eq("id", id).eq("status", "building")
+        .select("id").single(),
     );
+    if (!published || published.id !== id)
+      throw new Error("Snapshot publication was not confirmed.");
     return { id, holderCount: result.holders.length, credits: result.credits };
   } catch (error) {
-    await client.from("snapshots").update({ status: "failed" }).eq("id", id);
-    await client.storage
-      .from("snapshots")
-      .remove([`${base}.csv`, `${base}.json`]);
+    // A lost publication response may hide a committed complete snapshot.
+    // Delete exports only after confirming this row was still unpublished.
+    const failed = await client.from("snapshots")
+      .update({ status: "failed" }).eq("id", id).eq("status", "building")
+      .select("id").maybeSingle();
+    if (!failed.error && failed.data)
+      await client.storage.from("snapshots").remove([`${base}.csv`, `${base}.json`]);
     throw error;
   }
 }
