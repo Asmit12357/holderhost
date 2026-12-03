@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { expectedRaw, validSignature, verifyPayment, USDC_MINT, type PaymentQuote, type ParsedPaymentTransaction } from "../src/lib/payment-verification";
 import { createPaymentQuote, receivingAddress, checkStoredPayment } from "../src/lib/payments";
 import { POST } from "../src/app/api/payments/route";
-const signature = "1".repeat(64), receiver = "9999FVbjHioTcoJpoBiSjpxHW6xEn3witVuXKqBh2RFQ";
+const signature = "1".repeat(64), receiver = "FGHuJXViZP7PR5qNUSx3DxJMeKogrYDxq1gnJ4jbW62H";
 const quote: PaymentQuote = { id: "fixture", plan: "founding", asset: "SOL", receiver, usd_cents: 3000, expected_amount_raw: "200000000", sol_usd_price: "150.000000", price_at: "2026-11-28T00:00:00Z", created_at: "2026-11-28T00:00:00Z", expires_at: "2026-11-28T00:30:00Z" };
 function sol(amount = 200000000): ParsedPaymentTransaction {
   return { blockTime: Date.parse("2026-11-28T00:10:00Z") / 1000, transaction: { signatures: [signature], message: { accountKeys: [{ pubkey: "payer", signer: true }, { pubkey: receiver, signer: false }], instructions: [{ programId: "11111111111111111111111111111111", parsed: { type: "transfer", info: { destination: receiver, source: "payer", lamports: amount } } }] } }, meta: { err: null, preBalances: [1000000000, 0], postBalances: [1000000000 - amount - 5000, amount], preTokenBalances: [], postTokenBalances: [] } };
@@ -85,4 +85,11 @@ test("verification fetch uses finalized commitment and preserves pending on RPC 
   });
   await checkStoredPayment("fixture", quote, signature); assert.equal(status, "verified");
   fail = true; await checkStoredPayment("fixture", quote, signature); assert.equal(status, "pending");
+});
+test("a finalized SOL transfer to another address stays pending", () => {
+  const tx = sol();
+  const other = "11111111111111111111111111111112";
+  tx.transaction.message.accountKeys[1].pubkey = other;
+  tx.transaction.message.instructions[0].parsed!.info!.destination = other;
+  assert.equal(verifyPayment(tx, quote, signature).verified, false);
 });

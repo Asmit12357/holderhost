@@ -15,7 +15,7 @@ export function Checker({ slug, ready }: { slug: string; ready: boolean }) {
   const [busy, setBusy] = useState(false),
     [result, setResult] = useState("");
   return (
-    <form
+    <form noValidate
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
